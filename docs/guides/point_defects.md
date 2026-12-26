@@ -102,7 +102,7 @@ $E_f(\Delta\mu) = \mathrm{intercept} + \mathrm{slope} \cdot \Delta\mu$, in eV.
 
 ```python
 from phase_diagram_workflows.defect_energies import load_phase_defect_results
-from phase_diagram_workflows.phase_diagram.defect_diagram import defect_lines, plot_defect_phase_diagram
+from phase_diagram_workflows.phase_diagram import defect_lines, plot_defect_phase_diagram
 
 records = load_phase_defect_results("Al_fcc")
 table = defect_lines(records, swept_element="Mg", shade_long_interstitials=True)

@@ -38,7 +38,7 @@ calphy's own defaults differ from those of the `Calphy` job in pyiron_atomistics
 results, start from its values:
 
 ```python
-from phase_diagram_workflows.free_energies.pyiron_calphy_defaults import pyiron_atomistics_calphy_parameters
+from phase_diagram_workflows.free_energies import pyiron_atomistics_calphy_parameters
 
 parameters = pyiron_atomistics_calphy_parameters()
 ```

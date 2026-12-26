@@ -12,7 +12,7 @@ Turn 5 of 256 Al atoms into Mg at 300 K:
 ```python
 from ase.build import bulk
 from lammpsparser import get_potential_by_name
-from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+from phase_diagram_workflows.free_energies import calc_free_energy_with_calphy
 
 structure = bulk("Al", cubic=True).repeat(4)    # 256 atoms
 potential_df = get_potential_by_name("2009--Mendelev-M-I--Al-Mg--LAMMPS--ipr1").to_frame().transpose()

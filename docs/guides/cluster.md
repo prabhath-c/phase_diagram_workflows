@@ -9,7 +9,7 @@ computer you are on:
 
 ```python
 from executorlib import SingleNodeExecutor
-from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+from phase_diagram_workflows.free_energies import calc_free_energy_with_calphy
 
 with SingleNodeExecutor(max_workers=2, hostname_localhost=True) as executor:
     futures = [
@@ -28,13 +28,25 @@ with SingleNodeExecutor(max_workers=2, hostname_localhost=True) as executor:
 `structure`, `potential_df` and `parameters` are those of the [first calculation](../first_calculation.md). Give every
 calculation its own folder. For SLURM, use `SlurmClusterExecutor` instead, with the settings below.
 
+To keep notes with a calculation, submit it with `metadata_dict`, for example `metadata_dict={"phase": "fcc"}`. executorlib
+stores it with the finished job if the executor has a `cache_directory`:
+
+```python
+from executorlib import get_cache_data
+
+for job in get_cache_data("executorlib_cache"):
+    print(job["input_kwargs"].get("metadata_dict"))
+```
+
+A job with changed notes counts as a new one and runs again.
+
 ## Pass an `ExecutorSpec`
 
 The longer workflows submit their own jobs. They take an `ExecutorSpec`: which executor, with which settings.
 
 ```python
 from executorlib import SlurmClusterExecutor
-from phase_diagram_workflows.utils.executor_spec import ExecutorSpec
+from phase_diagram_workflows.utils import ExecutorSpec
 
 spec = ExecutorSpec(SlurmClusterExecutor, {
     "cache_directory": "executorlib_cache",
