@@ -398,6 +398,7 @@ def refine_temperature_bracket_manually(
     -------
     Dict[str, Any]
         `status` is one of:
+
         - "pending": no result on disk yet for the current bracket; it was
           just (re)submitted fire-and-forget (or was already pending from a
           prior call, in which case nothing is resubmitted). Call again
@@ -407,6 +408,7 @@ def refine_temperature_bracket_manually(
         - "converged": forward/backward overlap within tolerance.
         - "resubmitted": did not converge; a narrower bracket was submitted
           fire-and-forget. Call again later to check on it.
+
         Also includes `bracket`, `working_directory`, and (when available) `df`.
     """
     tried_brackets, criteria_by_bracket = load_bracket_history(working_directory_root)
@@ -651,8 +653,7 @@ def refine_temperature_bracket_with_chain(
     ----------
     input_structure : Any
         The structure to run TI on, e.g. an ase.Atoms.
-    calphy_parameters, potential_df, working_directory_root, initial_bracket,
-    tolerance, step_lower, step_upper, scale_switching_steps_with_range :
+    calphy_parameters, potential_df, working_directory_root, initial_bracket, tolerance, step_lower, step_upper, scale_switching_steps_with_range
         Same meaning as in `refine_temperature_bracket_manually`.
     executor : Any
         Object exposing `submit(fn, **kwargs) -> Future` with executorlib's

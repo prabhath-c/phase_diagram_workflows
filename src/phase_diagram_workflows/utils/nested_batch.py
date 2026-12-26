@@ -1,3 +1,5 @@
+"""Run many small tasks inside one SLURM job (``run_nested_batch``)."""
+
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple

@@ -1,3 +1,5 @@
+"""Fetch the structures of a chemical system from the Materials Project as a table with ase structures."""
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence

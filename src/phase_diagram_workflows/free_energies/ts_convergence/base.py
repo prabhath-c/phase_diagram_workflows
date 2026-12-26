@@ -1,3 +1,5 @@
+"""The decisions of the bracket convergence, without any jobs: the criterion, the tolerance and the next bracket."""
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple

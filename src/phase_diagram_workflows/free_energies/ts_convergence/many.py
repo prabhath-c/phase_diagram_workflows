@@ -191,8 +191,7 @@ def refine_many_structures_with_discovered_tolerance(
     structures : Dict[str, Any]
         Structure (e.g. ase.Atoms) by name; each name is the sub-folder of `working_directory` that
         structure lives in.
-    calphy_parameters, potential_df, executor_spec, initial_bracket, step_lower, step_upper,
-    scale_switching_steps_with_range, max_iterations
+    calphy_parameters, potential_df, executor_spec, initial_bracket, step_lower, step_upper, scale_switching_steps_with_range, max_iterations
         As in ``refine_temperature_bracket_with_resubmission``. `max_iterations` counts the narrowing steps
         after the first bracket. The executor needs to resolve Future arguments (a cluster executor does) and
         its queue template must render the dependency.

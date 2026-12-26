@@ -1,3 +1,5 @@
+"""Internal helpers of ``ti_calculator``: check the input, write the LAMMPS files and build the calphy configuration."""
+
 from __future__ import annotations
 
 import os
