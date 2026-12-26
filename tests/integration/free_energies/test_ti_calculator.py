@@ -130,6 +130,19 @@ class TestGatherCalphyResultsDetailed:
         assert np.all(np.isnan(row["free_energy"]))
         assert np.all(np.isnan(row["free_energy_error"]))
 
+    def test_ts_dissipation_is_read_from_the_report(self, real_ts_calphy_run):
+        row = gather_calphy_results_detailed(real_ts_calphy_run).iloc[0]
+        assert np.isfinite(row["ts_dissipation"]) and row["ts_dissipation"] >= 0.0
+        assert row["ts_dissipation_high"] in (True, False)
+
+    def test_ts_dissipation_is_nan_until_the_report_is_there(self, real_ts_calphy_run, tmp_path):
+        wd = _copy_of(real_ts_calphy_run, str(tmp_path / "run"))
+        os.remove(os.path.join(wd, "report.yaml"))
+
+        row = gather_calphy_results_detailed(wd).iloc[0]
+        assert np.isnan(row["ts_dissipation"])
+        assert not row["ts_dissipation_high"]
+
     def test_partial_ts_pair_missing_backward_stops_gathering(self, real_ts_calphy_run, tmp_path):
         wd = _copy_of(real_ts_calphy_run, str(tmp_path / "run"))
         os.remove(os.path.join(wd, "ts.backward_1.dat"))

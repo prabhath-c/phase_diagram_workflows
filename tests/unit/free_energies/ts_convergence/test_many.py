@@ -49,6 +49,7 @@ class PerStructureCalphy:
             "status": True,
             "forward_energy_diff": [np.array([0.0, 0.0])],
             "backward_energy_diff": [np.array([0.0, self.finished[working_directory]])],
+            "ts_dissipation": self.finished[working_directory],
         }])
 
 

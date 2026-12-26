@@ -36,12 +36,12 @@ from phase_diagram_workflows.free_energies.ti_calculator import (
     gather_calphy_results_detailed,
 )
 from phase_diagram_workflows.free_energies.ts_convergence.base import (
+    bracket_criterion,
     decide_next_bracket,
     pick_best_converged_bracket,
     resolve_current_bracket,
     scale_steps_to_bracket_width,
     step_bracket,
-    ts_overlap_criterion,
 )
 
 _BRACKET_MARKER = "T_"
@@ -104,7 +104,7 @@ def _tried_bracket_criteria(
     working_directory_root: str,
     tried_brackets: List[Tuple[float, float]],
 ) -> Dict[Tuple[float, float], float]:
-    """Read the TI overlap criterion for every already-tried bracket that has one.
+    """Read the criterion (calphy's ts_dissipation) for every already-tried bracket that has one.
 
     Brackets with no result yet (still running) or incomplete results (e.g.
     fe mode) are silently omitted rather than reported as some placeholder
@@ -118,13 +118,11 @@ def _tried_bracket_criteria(
         except FileNotFoundError:
             continue
 
-        result_row = df.iloc[0]
-        forward = result_row["forward_energy_diff"]
-        backward = result_row["backward_energy_diff"]
-        if forward is None or backward is None:
+        criterion = bracket_criterion(df.iloc[0])
+        if criterion is None:
             continue
 
-        criteria[(t_low, t_high)] = ts_overlap_criterion(forward[0], backward[0])
+        criteria[(t_low, t_high)] = criterion
 
     return criteria
 
@@ -136,14 +134,44 @@ def _bracket_log_path(working_directory_root: str) -> str:
     return os.path.join(working_directory_root, _BRACKET_LOG_FILENAME)
 
 
+_CRITERION_KIND = "ts_dissipation"
+
+
+def _migrate_bracket_log(working_directory_root: str, log_df: pd.DataFrame) -> pd.DataFrame:
+    """Bring a log written when the criterion was the closure |backward[-1] - forward[0]| to ``ts_dissipation``.
+
+    Every finished bracket's criterion is read again from its calphy report; the old value is kept in the ``closure``
+    column. Nothing is recomputed by calphy. If a finished bracket's report has no ``ts_dissipation`` (an older calphy)
+    this raises instead of turning the bracket into an unknown one, which would make the drivers run it again.
+    """
+    log_df = log_df.copy()
+    log_df["closure"] = log_df["criterion"]
+    for index, row in log_df.iterrows():
+        if pd.isna(row["criterion"]):
+            continue
+        criterion = _read_criterion(_bracket_working_directory(working_directory_root, row["t_low"], row["t_high"]))
+        if criterion is None:
+            raise ValueError(
+                f"{_bracket_log_path(working_directory_root)} holds closure criteria from an earlier version, and the "
+                f"report of the bracket {row['t_low']:g}-{row['t_high']:g} K has no ts_dissipation to replace its closure with."
+            )
+        log_df.loc[index, "criterion"] = criterion
+    log_df["criterion_kind"] = _CRITERION_KIND
+    _write_bracket_log(working_directory_root, log_df)
+    return log_df
+
+
 def _read_bracket_log(working_directory_root: str) -> Optional[pd.DataFrame]:
     path = _bracket_log_path(working_directory_root)
     if not os.path.isfile(path):
         return None
     try:
-        return pd.read_csv(path)
+        log_df = pd.read_csv(path)
     except (pd.errors.EmptyDataError, pd.errors.ParserError, OSError):
         return None
+    if "criterion_kind" not in log_df.columns:
+        log_df = _migrate_bracket_log(working_directory_root, log_df)
+    return log_df
 
 
 def _write_bracket_log(working_directory_root: str, log_df: pd.DataFrame) -> None:
@@ -203,6 +231,7 @@ def _record_bracket(
             ],
             columns=["t_low", "t_high", "criterion"],
         )
+        log_df["criterion_kind"] = _CRITERION_KIND
 
     t_low, t_high = bracket
     mask = (log_df["t_low"] == t_low) & (log_df["t_high"] == t_high)
@@ -210,7 +239,7 @@ def _record_bracket(
         if criterion is not None:
             log_df.loc[mask, "criterion"] = criterion
     else:
-        log_df.loc[len(log_df), ["t_low", "t_high", "criterion"]] = [t_low, t_high, criterion]
+        log_df.loc[len(log_df), ["t_low", "t_high", "criterion", "criterion_kind"]] = [t_low, t_high, criterion, _CRITERION_KIND]
 
     _write_bracket_log(working_directory_root, log_df)
 
@@ -432,11 +461,8 @@ def refine_temperature_bracket_manually(
                 "working_directory": working_directory,
             }
 
-        result_row = df.iloc[0]
-        forward = result_row["forward_energy_diff"]
-        backward = result_row["backward_energy_diff"]
-
-        if forward is None or backward is None:
+        criterion = bracket_criterion(df.iloc[0])
+        if criterion is None:
             return {
                 "status": "incomplete",
                 "bracket": current_bracket,
@@ -444,7 +470,6 @@ def refine_temperature_bracket_manually(
                 "df": df,
             }
 
-        criterion = ts_overlap_criterion(forward[0], backward[0])
         _record_bracket(working_directory_root, current_bracket, criterion)
     else:
         df = gather_calphy_results_detailed(working_directory)
@@ -575,14 +600,10 @@ def _run_bracket_chain_step(
             working_directory=working_directory,
         )
 
-    result_row = df.iloc[0]
-    forward = result_row["forward_energy_diff"]
-    backward = result_row["backward_energy_diff"]
-
-    if forward is None or backward is None:
+    criterion = bracket_criterion(df.iloc[0])
+    if criterion is None:
         return {"status": "incomplete", "bracket": bracket, "working_directory": working_directory, "df": df}
 
-    criterion = ts_overlap_criterion(forward[0], backward[0])
     _record_bracket(working_directory_root, bracket, criterion)
 
     status = "converged" if criterion <= tolerance else "narrowed"
@@ -842,12 +863,12 @@ def _last_activity(working_directory: str, marker: str) -> float:
 
 
 def _read_criterion(working_directory: str) -> Optional[float]:
-    """The bracket's TI overlap criterion, or None if it has no complete result yet."""
+    """The bracket's criterion (calphy's ts_dissipation), or None if it has no complete result yet."""
     try:
         row = gather_calphy_results_detailed(working_directory).iloc[0]
-        if not row["status"] or row["forward_energy_diff"] is None or row["backward_energy_diff"] is None:
+        if not row["status"]:
             return None
-        return ts_overlap_criterion(row["forward_energy_diff"][0], row["backward_energy_diff"][0])
+        return bracket_criterion(row)
     except (FileNotFoundError, OSError, ValueError, KeyError, yaml.YAMLError):
         # a missing or half-written result is "not finished", not an error
         return None

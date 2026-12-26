@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from phase_diagram_workflows.free_energies.ti_calculator import gather_calphy_results_detailed
-from phase_diagram_workflows.free_energies.ts_convergence.base import ts_overlap_criterion
+from phase_diagram_workflows.free_energies.ts_convergence.base import bracket_criterion
 from phase_diagram_workflows.free_energies.ts_convergence.single import (
     _bracket_working_directory,
     load_bracket_history,
@@ -27,8 +27,8 @@ def plot_forward_backward(
     """Forward and backward energy difference against temperature, one panel per bracket.
 
     The two sweeps of a converged bracket lie on top of each other. A gap between them is
-    dissipation, and the gap at the end of the sweep is what the convergence criterion measures
-    (its value is in each panel title). Panels are ordered from the widest bracket to the narrowest.
+    dissipation; the criterion in each title is calphy's ts_dissipation, the largest error that this gap
+    puts on the free energy. Panels are ordered from the widest bracket to the narrowest.
 
     Parameters
     ----------
@@ -75,7 +75,9 @@ def plot_forward_backward(
         # reversible scaling: lambda = t_low / T, from 1 at t_low down to t_low / t_high
         ax.plot(t_low / np.asarray(result["forward_lambda"][0]), forward, label="forward")
         ax.plot(t_low / np.asarray(result["backward_lambda"][0]), backward, label="backward")
-        ax.set_title(f"{t_low:.0f}-{t_high:.0f} K, criterion={ts_overlap_criterion(forward, backward):.3e}")
+        criterion = bracket_criterion(result)
+        label = f"criterion={criterion:.3e}" if criterion is not None else "no dissipation yet"
+        ax.set_title(f"{t_low:.0f}-{t_high:.0f} K, {label}")
         ax.legend()
     axes[0][0].set_ylabel("Energy difference [eV/atom]")
     fig.tight_layout()

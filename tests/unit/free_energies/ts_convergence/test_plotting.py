@@ -18,13 +18,14 @@ from phase_diagram_workflows.free_energies.ts_convergence.plotting import plot_c
 
 
 def sweep(t_low, t_high, gap):
-    """A sweep whose backward branch ends `gap` eV/atom away from where the forward one starts (= the criterion)."""
+    """A sweep whose backward branch ends `gap` eV/atom away from where the forward one starts; `gap` is also its ts_dissipation (= the criterion)."""
     lam = np.linspace(1.0, t_low / t_high, 50)
     forward = np.linspace(0.0, 0.1, 50)
     backward = np.linspace(0.1, 0.0, 50) + gap
     return pd.DataFrame([{
         "forward_energy_diff": [forward],
         "backward_energy_diff": [backward],
+        "ts_dissipation": gap,
         "forward_lambda": [lam],
         "backward_lambda": [lam[::-1]],
     }])
@@ -59,6 +60,12 @@ def test_title_carries_the_criterion(root):
     _, axes = plot_forward_backward(root)
     assert "criterion=3.000e-02" in axes[0][0].get_title()
     assert "criterion=0.000e+00" in axes[0][1].get_title()
+
+
+def test_a_sweep_without_a_dissipation_says_so_in_the_title(root, monkeypatch):
+    monkeypatch.setattr(plotting_module, "gather_calphy_results_detailed", lambda directory: sweep(300.0, 1000.0, np.nan))
+    _, axes = plot_forward_backward(root, brackets=[(300.0, 1000.0)])
+    assert axes[0][0].get_title() == "300-1000 K, no dissipation yet"
 
 
 def test_both_sweeps_are_drawn_against_temperature(root):
