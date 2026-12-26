@@ -13,6 +13,11 @@ pip install -e ".[executor,atomistics,materials_project,plotting,point_defects]"
 
 `-e` installs the package from the folder you cloned: after a `git pull` you have the new version without installing again.
 
+:::{note}
+Keep the path of the environment shorter than 90 characters. With a longer one, LAMMPS on more than one core can crash with
+"path for conda-forge's environment with rdma-core cannot be longer than 90 characters".
+:::
+
 ## Optional extras
 
 The names in square brackets are optional. Leave out what you do not need.

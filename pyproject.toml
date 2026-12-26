@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "phase_diagrams_workflows"
+name = "phase_diagram_workflows"
 version = "0.1.0"
 description = "Workflows to run calphy free energy calculations with executorlib."
 authors = [
@@ -54,7 +54,7 @@ dev = [
     "black",
     "ruff",
     "mypy",
-    "phase_diagrams_workflows[atomistics,materials_project,plotting,executor,point_defects]",
+    "phase_diagram_workflows[atomistics,materials_project,plotting,executor,point_defects]",
 ]
 
 [tool.hatch.build.targets.wheel]
