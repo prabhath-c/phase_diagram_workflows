@@ -14,10 +14,6 @@ jobs:
     name: Test on Python ${{ matrix.python-version }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20    # a normal run takes 3 to 7
-    env:
-      # Some runners have a "mana" network card on which MPI fails to start (PSM3 can't open nic unit),
-      # which crashes every LAMMPS library session. One machine needs no fast network: use TCP.
-      FI_PROVIDER: tcp
     strategy:
       matrix:
         os: [ubuntu-latest]
@@ -124,7 +120,7 @@ jobs:
       # in the XML report hits="0").
       run: pip install -e .[dev,executor]
 
-    - name: Show network cards (see FI_PROVIDER above)
+    - name: Show network cards (see openmpi in .ci_support/environment.yml)
       run: echo "network cards:" $(ls /sys/class/infiniband 2>/dev/null || true)
 
     - name: Run tests

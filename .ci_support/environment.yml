@@ -12,6 +12,9 @@ dependencies:
   - ase
   - calphy>=2.0.0
   - lammps
+  # Without a pin conda picks any MPI. Intel MPI does not start on GitHub runners with a "mana" network card,
+  # which crashes LAMMPS in library mode; Open MPI does, and it is what we use on the cluster.
+  - openmpi>=5
   - pandas
   - lammpsparser
   - ruamel.yaml
