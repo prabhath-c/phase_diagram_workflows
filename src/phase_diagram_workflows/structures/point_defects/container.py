@@ -82,16 +82,8 @@ def append_atom_with_uid(atoms: Atoms, symbol: str, position, uid_key: str = UID
     """Append a new atom with a fresh UID and return the updated structure."""
     atoms = ensure_uids(atoms, uid_key=uid_key).copy()
     new_id = next_uid(atoms, uid_key=uid_key)
-    atoms.append(Atoms(symbols=[symbol], positions=[position])[0])
-
-    u = atoms.arrays[uid_key]
-    if u.shape[0] == len(atoms) - 1:
-        atoms.arrays[uid_key] = np.append(u, new_id).astype(int)
-    elif u.shape[0] == len(atoms):
-        atoms.arrays[uid_key][-1] = new_id
-    else:
-        raise ValueError(f"uid array has unexpected length {u.shape[0]} for len(atoms)={len(atoms)}")
-
+    atoms.append(Atoms(symbols=[symbol], positions=[position])[0])    # extends every per-atom array, with a 0 for the uid
+    atoms.arrays[uid_key][-1] = new_id
     return atoms
 
 
