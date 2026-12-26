@@ -185,3 +185,9 @@ def test_summary_of_an_empty_folder_has_the_columns(tmp_path):
     table = write_free_energy_summary(tmp_path / "empty")
     assert len(table) == 0 and "t_high" in table.columns
     assert (tmp_path / "empty" / "free_energy_summary.csv").exists()
+
+
+def test_number_of_atoms_is_unknown_without_a_structure_file_or_an_atoms_line(tmp_path):
+    assert results_module._count_atoms(str(tmp_path)) is None
+    (tmp_path / "input_structure.data").write_text("Start File for LAMMPS\n\n2 atom types\n")
+    assert results_module._count_atoms(str(tmp_path)) is None

@@ -118,6 +118,10 @@ class TestRecords:
         with pytest.raises(ValueError, match="atomic orbit"):
             _calculate("vacancy", voids)
 
+    def test_an_orbit_given_twice_raises(self, fake_relaxation):
+        with pytest.raises(ValueError, match="not unique"):
+            _calculate("vacancy", [*atomic, *atomic])
+
 
 class TestStoring:
     def test_zip_of_one_pickle_per_defect_and_a_readable_csv(self, fake_relaxation, tmp_path):

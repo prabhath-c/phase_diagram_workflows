@@ -500,3 +500,82 @@ class TestAddPristineFreeFunction:
         result = add_pristine(container, atoms=bulk("Al", cubic=True))
         assert result is container
         assert len(container) == 1
+
+
+class TestUnusualInput:
+    """Structures without uids, events of unknown origin and indices out of range."""
+
+    def test_uid_to_index_without_uids_is_none(self):
+        assert uid_to_index(bulk("Al", cubic=True), 0) is None
+
+    def test_events_that_name_no_atom_protect_nothing(self):
+        assert _protected_uids_from_events([{"type": "substitution"}, {"type": "interstitial"}]) == set()
+
+    def test_operations_of_an_unknown_type_are_left_out(self):
+        events = [{"type": "rattle"}, {"type": "interstitial", "element": "Mg"}]
+        assert make_operations_short(events) == "interstitial[Mg]"
+        assert make_operations_short(events[:1]) == "no_operations"
+
+    def test_add_pristine_compares_with_pristine_structures_only(self):
+        container = StructureContainer()
+        atoms = bulk("Al", cubic=True)
+        container.add_pristine(atoms)
+        smaller = atoms[:3]
+        container.add_defect(smaller, "vacancy", pristine_index=0, parent_index=0, events=[])
+        assert container.add_pristine(smaller) == 2      # the defect of the same shape is not a pristine entry
+
+    def test_find_structure_index_of_the_stored_object_itself(self):
+        container = StructureContainer()
+        container.add_pristine(bulk("Al", cubic=True))
+        assert container.find_structure_index(container.get_structure(0)["structure"]) == 0
+
+    def test_pristine_ancestor_is_found_through_the_parents_if_it_was_not_recorded(self):
+        container = StructureContainer()
+        atoms = bulk("Al", cubic=True)
+        container.add_pristine(atoms)
+        container.add_defect(atoms[:3], "vacancy", pristine_index=-1, parent_index=0, events=[])
+        container.add_defect(atoms[:2], "vacancy", pristine_index=-1, parent_index=1, events=[])
+        assert container._find_pristine_index(2) == 0
+        container.get_structure(1)["parent_index"] = -1      # the chain is cut
+        assert container._find_pristine_index(2) == -1
+
+    def test_resolve_any_row_out_of_range_on_both_sides(self):
+        container = add_pristine(atoms=bulk("Al", cubic=True))
+        for index in (1, -2):
+            with pytest.raises(IndexError, match="out of range"):
+                resolve_any_row(container, index)
+
+    def test_parent_defect_index_beyond_the_container(self):
+        with pytest.raises(IndexError, match="out of range"):
+            _resolve_parent(add_pristine(atoms=bulk("Al", cubic=True)), parent_defect_index=5)
+
+    def test_input_structure_is_compared_with_structures_of_the_same_size_only(self):
+        container = add_pristine(atoms=bulk("Al", cubic=True).repeat((2, 1, 1)))
+        container.add_pristine(bulk("Al", cubic=True))
+        assert _resolve_parent(container, input_structure=bulk("Al", cubic=True)) == 1
+
+
+@pytest.mark.parametrize("name, arguments", [
+    ("filter_by_indices", ([1],)),
+    ("filter_by_generation", (1,)),
+    ("filter_by_max_generation", (0,)),
+    ("filter_by_operations_short", ("*",)),
+    ("filter_by_operations_contains", ("vacancy",)),
+    ("filter_by_condition", (lambda entry: entry["is_pristine"],)),
+    ("filter_by_unique_id", ("host",)),
+    ("filter_by_number_of_atoms", (3,)),
+    ("filter_by_element_count", ("Al", None, None, 3)),
+    ("filter_by_stoichiometry", ("Al3",)),
+    ("filter_by_parent", (0,)),
+])
+def test_filter_functions_give_what_the_methods_give(name, arguments):
+    from phase_diagram_workflows.structures.point_defects import container as module
+
+    atoms = bulk("Al", cubic=True)
+    container = add_pristine(atoms=atoms, unique_id="host")
+    container.add_defect(atoms[:3], "vacancy", pristine_index=0, parent_index=0, events=[{"type": "vacancy", "site_uid": 3}])
+    expected = getattr(container, name)(*arguments)
+    assert expected      # the filter selects something, so the comparison means something
+    result = getattr(module, name)(container, *arguments)
+    names = lambda found: found["unique_id"] if isinstance(found, dict) else [entry["unique_id"] for entry in found]
+    assert names(result) == names(expected)

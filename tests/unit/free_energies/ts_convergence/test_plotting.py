@@ -101,3 +101,17 @@ def test_criteria_vs_concentration_one_curve_per_t_high_and_the_tolerance():
 def test_criteria_vs_concentration_without_finished_brackets_is_an_error():
     with pytest.raises(ValueError, match="No finished brackets"):
         plot_criteria_vs_concentration(pd.DataFrame({"c": [0.1], "t_high": [1000.0], "criterion": [np.nan]}))
+
+
+def test_a_running_bracket_gets_an_empty_panel(root, monkeypatch):
+    running = pd.DataFrame([{"forward_energy_diff": None, "backward_energy_diff": None}])
+    monkeypatch.setattr(plotting_module, "gather_calphy_results_detailed", lambda directory: running)
+    _, axes = plot_forward_backward(root, brackets=[(300.0, 1000.0)])
+    assert axes[0][0].get_title() == "300-1000 K (running)" and not axes[0][0].lines
+
+
+def test_criteria_without_a_tolerance_have_no_tolerance_line():
+    history = pd.DataFrame({"c": [0.0, 0.1], "t_high": [1000.0, 1000.0], "criterion": [0.001, 0.02]})
+    _, without = plot_criteria_vs_concentration(history)
+    _, with_line = plot_criteria_vs_concentration(history, tolerance=0.005)
+    assert len(without.lines) == 1 and len(with_line.lines) == 2

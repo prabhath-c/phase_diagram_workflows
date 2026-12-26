@@ -7,6 +7,7 @@ enough to run directly, no mocking needed).
 
 import numpy as np
 import pytest
+from ase import Atoms
 from ase.build import bulk
 
 from phase_diagram_workflows.structures.point_defects.sites import (
@@ -225,3 +226,27 @@ class TestDiscoverSupercellSublattices:
         unit_cell = bulk("Al", cubic=True)
         with pytest.raises(ValueError, match="atoms"):
             discover_supercell_sublattices(unit_cell, (2, 2, 2), supercell=unit_cell.repeat((3, 3, 3)))
+
+
+class TestNoSiteOrWrongInput:
+    def test_no_void_centre_inside_the_cell(self):
+        # a flat tetrahedron: its circumcentre is 2.45 Angstrom below the cell
+        atoms = Atoms("Al4", positions=[(0, 0, 0), (1, 0, 0), (0, 1, 0), (0.5, 0.5, 0.1)], cell=[5, 5, 5], pbc=True)
+        unique_sites, all_sites = get_delaunay_interstitial_sites(atoms, n_images=0)
+        assert unique_sites.shape == all_sites.shape == (0, 3)
+
+    def test_no_void_far_enough_from_the_atoms(self):
+        atoms = bulk("Al", cubic=True)
+        unique_sites, all_sites = get_voronoi_interstitial_sites(atoms, r_min=10.0)
+        assert unique_sites.shape == all_sites.shape == (0, 3)
+        assert discover_interstitial_sublattices(atoms, r_min=10.0) == []
+
+    def test_candidates_within_cluster_tol_become_one_site(self):
+        atoms = bulk("Al", cubic=True)
+        separate, _ = get_voronoi_interstitial_sites(atoms, cluster_tol=0.5)
+        merged, _ = get_voronoi_interstitial_sites(atoms, cluster_tol=2.0)
+        assert 0 < len(merged) < len(separate)
+
+    def test_formula_units_that_do_not_divide_the_multiplicity(self):
+        with pytest.raises(ValueError, match="formula_units=3"):
+            discover_interstitial_sublattices(bulk("Al", cubic=True), formula_units=3)

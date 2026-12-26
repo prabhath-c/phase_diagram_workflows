@@ -100,3 +100,19 @@ class TestFollowJobs:
         monkeypatch.setattr(jobs.time, "sleep", lambda s: None)
         table = follow_jobs(str(tmp_path), names=["a"], timeout=-1, printer=lambda line: None)
         assert table.loc["a", "state"] == "queued"
+
+    def test_interrupting_only_stops_the_waiting(self, tmp_path, monkeypatch):
+        mark_submitted(str(tmp_path / "a"))
+        polls = iter([None, KeyboardInterrupt()])
+
+        def sleep(_):
+            error = next(polls)
+            if error is not None:
+                raise error
+
+        monkeypatch.setattr(jobs.time, "sleep", sleep)
+        lines = []
+        table = follow_jobs(str(tmp_path), names=["a"], printer=lines.append)
+        assert table.loc["a", "state"] == "queued"
+        assert len(lines) == 2 and "queued" in lines[0]        # an unchanged state is not printed again
+        assert lines[1] == "stopped waiting; the jobs keep running"

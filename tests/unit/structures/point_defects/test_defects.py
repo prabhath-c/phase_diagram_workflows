@@ -321,3 +321,18 @@ class TestChaining:
         assert chained["events"][0]["type"] == "vacancy"
         assert chained["events"][1]["type"] == "substitution"
         assert len(chained["structure"]) == 3  # one removed, one substituted (still 3 atoms)
+
+
+class TestCandidatesThatRunOut:
+    def test_vacancy_of_an_element_the_structure_does_not_have(self):
+        with pytest.raises(ValueError, match="No candidates left for element 'Mg'"):
+            create_vacancy(_fresh_container(), n=2, vacancy_element=["Al", "Mg"])
+
+    def test_a_substituted_atom_is_protected_from_a_second_substitution(self):
+        container = create_substitution(_fresh_container(), "Mg", atom_ids=[0])
+        with pytest.raises(ValueError, match="No valid indices"):
+            create_substitution(container, "Zn", atom_ids=[0], parent_defect_index=-1, protect_history=True)
+
+    def test_random_interstitial_without_sites(self):
+        with pytest.raises(ValueError, match="sublattice is empty"):
+            create_interstitial(_fresh_container(), np.empty((0, 3)), "Mg", n=1)
