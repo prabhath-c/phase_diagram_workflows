@@ -51,19 +51,25 @@ def _run_calphy(input_class: Calculation, lmp: Optional[Any] = None) -> None:
     input_class : Calculation
         Calphy Calculation object with all parameters configured
     lmp : Optional[Any], optional
-        Optional LAMMPS library object from pylammpsmpi with embedded executor.
-        If provided, the calculation will use this lmp object instead of creating
-        its own, enabling executor-based parallel execution.
+        Not supported any more: calphy >= 2.0 starts its own LAMMPS session. Anything but
+        None raises a ValueError. To use an executor, submit the whole
+        ``calc_free_energy_with_calphy`` call to it.
 
     Raises
     ------
     ValueError
         If reference_phase is not 'solid' or 'liquid'
         If mode is not 'fe' (free energy), 'ts' (temperature scaling), or 'composition_scaling'
-        If lmp is given with mode 'composition_scaling'
+        If lmp is given
     RuntimeError
         If calphy execution fails
     """
+    if lmp is not None:
+        raise ValueError(
+            "lmp is not supported any more: calphy >= 2.0 starts its own LAMMPS session. "
+            "Submit calc_free_energy_with_calphy itself to the executor instead."
+        )
+
     # Use the working directory from the lattice path (this is where files are written)
     lattice_path = Path(input_class.lattice)
     working_directory = str(lattice_path.parent)
@@ -84,22 +90,11 @@ def _run_calphy(input_class: Calculation, lmp: Optional[Any] = None) -> None:
             # This is how calphy's own dispatcher in calphy/queuekernel.py treats it; that
             # dispatcher routes mode "alchemy" the same way, which is not supported here.
             if input_class.mode == "composition_scaling":
-                if lmp is not None:
-                    raise ValueError(
-                        "lmp is not supported for mode 'composition_scaling': calphy >= 2.0 starts its own LAMMPS "
-                        "session. Submit calc_free_energy_with_calphy itself to the executor instead."
-                    )
                 job = Alchemy(calculation=input_class, simfolder=working_directory)
             elif input_class.reference_phase == "solid":
-                if lmp is not None:
-                    job = Solid(calculation=input_class, simfolder=working_directory, lmp=lmp)
-                else:
-                    job = Solid(calculation=input_class, simfolder=working_directory)
+                job = Solid(calculation=input_class, simfolder=working_directory)
             else:  # liquid
-                if lmp is not None:
-                    job = Liquid(calculation=input_class, simfolder=working_directory, lmp=lmp)
-                else:
-                    job = Liquid(calculation=input_class, simfolder=working_directory)
+                job = Liquid(calculation=input_class, simfolder=working_directory)
 
             if input_class.mode == "fe":
                 routine_fe(job)
@@ -363,9 +358,9 @@ def calc_free_energy_with_calphy(
     working_directory : str
         Directory where calculations will be run
     lmp : Optional[Any], optional
-        Optional LAMMPS library object from pylammpsmpi with embedded executor.
-        If provided, the calculation will use this lmp object instead of creating
-        its own, enabling executor-based parallel execution.
+        Not supported any more: calphy >= 2.0 starts its own LAMMPS session. Anything but
+        None raises a ValueError. To use an executor, submit the whole
+        ``calc_free_energy_with_calphy`` call to it.
     metadata_dict : Optional[Dict[str, Any]], optional
         Optional dictionary for storing user-defined metadata in executorlib's cache.
         Used when lmp is provided to enable result caching and retrieval.
@@ -390,17 +385,16 @@ def calc_free_energy_with_calphy(
         working_directory='output_dir'
     )
 
-    # With executor
-    executor = SingleNodeExecutor()
-    lmp = LammpsLibrary(cores=1, executor=executor)
-    result = calc_free_energy_with_calphy(
-        input_structure=structure,
-        potential_df=potential_df,
-        calphy_parameters=params,
-        working_directory='output_dir',
-        lmp=lmp,
-        metadata_dict={'project': 'my_project', 'version': '1.0'}
-    )
+    # With executor: submit the whole calculation
+    with SingleNodeExecutor() as executor:
+        future = executor.submit(
+            calc_free_energy_with_calphy,
+            input_structure=structure,
+            potential_df=potential_df,
+            calphy_parameters=params,
+            working_directory='output_dir'
+        )
+        calculation, df = future.result()
 
     Raises
     ------
