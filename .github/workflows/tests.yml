@@ -15,12 +15,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20    # a normal run takes 3 to 7
     strategy:
+      fail-fast: false    # if one version fails, still show the result of the other
       matrix:
         os: [ubuntu-latest]
-        # Temporarily trimmed to one version while verifying the
-        # hostname_localhost fix for the SingleNodeExecutor CI hang -- restore
-        # the full ['3.11', '3.12', '3.13'] matrix once confirmed.
-        python-version: ['3.11']
+        # the oldest version is requires-python in pyproject.toml, and the one used on the cluster
+        python-version: ['3.12', '3.13']
 
     steps:
     - uses: actions/checkout@v4
@@ -128,9 +127,7 @@ jobs:
       run: python -m pytest --cov=src/phase_diagram_workflows --cov-report=xml:coverage.xml tests/ -v
 
     - name: Upload coverage reports to Codecov
-      # Temporarily 3.11 (the only version in the matrix above); restore to '3.13' with the full matrix.
-      # if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'
-      if: matrix.python-version == '3.11' && matrix.os == 'ubuntu-latest'
+      if: matrix.python-version == '3.13' && matrix.os == 'ubuntu-latest'    # one report is enough
       uses: codecov/codecov-action@v5
       with:
         token: ${{ secrets.CODECOV_TOKEN }}

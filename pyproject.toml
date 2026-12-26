@@ -11,6 +11,7 @@ authors = [
 ]
 
 readme = "README.md"
+requires-python = ">=3.12"
 license = { file = "LICENSE" }
 license-files = ["LICENSE"]
 keywords = ["free energy", "thermodynamic integration", "phase diagrams"]
