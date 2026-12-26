@@ -233,8 +233,8 @@ def relax_structures(
     oversubscribe : bool, optional
         With more than one CPU per structure: start the MPI ranks with ``mpiexec --oversubscribe``. SLURM starts the step
         of one structure as one task with `threads_per_structure` CPUs, so Open MPI counts a single slot and refuses to start
-        more ranks without it. Needs a pylammpsmpi whose ``LammpsASELibrary`` takes ``oversubscribe`` (branch
-        ``oversubscribe-ase-wrapper``). Default ``True``; has no effect with one CPU per structure.
+        more ranks without it. Needs a pylammpsmpi whose ``LammpsASELibrary`` takes ``oversubscribe``
+        (0.6.0 does). Default ``True``; has no effect with one CPU per structure.
     follow : bool, optional
         With an `executor_spec`: stay in this call and print every state change of every structure (queued,
         running, done, failed) every `follow_interval` seconds, until all are finished; raises, with the
