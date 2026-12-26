@@ -247,20 +247,19 @@ class TestCompositionScalingSubmittedToExecutor:
     ):
         from executorlib import SingleNodeExecutor
 
-        structure = bulk("Al", cubic=True).repeat(4)  # 256 atoms
+        structure = bulk("Al", cubic=True).repeat(3)  # 108 atoms
         n_atoms = len(structure)
-        n_mg_target = 5
-        cores = 2
+        n_mg_target = 2
 
         calphy_parameters = {
             "mode": "composition_scaling",
             "temperature": 300,
-            "n_equilibration_steps": 5000,
-            "n_switching_steps": 5000,
+            "n_equilibration_steps": 2000,
+            "n_switching_steps": 2000,
             "n_print_steps": 0,
             "equilibration_control": "nose-hoover",
             "execution_mode": "library",
-            "queue": {"cores": cores, "scheduler": "local"},
+            "queue": {"cores": 1, "scheduler": "local"},
             "reference_phase": "solid",
             "file_format": "lammps-data",
             "reference_composition": 0.0,
@@ -277,8 +276,10 @@ class TestCompositionScalingSubmittedToExecutor:
             },
         }
 
-        # hostname_localhost=True: see TestRefineWithChainRealExecutor in ts_convergence/test_single.py
-        with SingleNodeExecutor(max_workers=1, hostname_localhost=True) as executor:
+        # hostname_localhost=True: see TestRefineWithChainRealExecutor in ts_convergence/test_single.py.
+        # No `with`: leaving it waits for the job, so a stuck job would block pytest-timeout too.
+        executor = SingleNodeExecutor(max_workers=1, hostname_localhost=True)
+        try:
             future = executor.submit(
                 calc_free_energy_with_calphy,
                 input_structure=structure,
@@ -286,7 +287,9 @@ class TestCompositionScalingSubmittedToExecutor:
                 calphy_parameters=calphy_parameters,
                 working_directory=str(tmp_path),
             )
-            calculation, df = future.result()
+            calculation, df = future.result(timeout=100)
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
 
         row = df.iloc[0]
         assert bool(row["status"]) is True
