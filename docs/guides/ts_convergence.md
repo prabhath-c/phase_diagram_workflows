@@ -22,11 +22,11 @@ If unsure, use the resubmission: it only runs brackets that are needed, and on a
 
 ```python
 from executorlib import SingleNodeExecutor
-from phase_diagram_workflows.free_energies.ts_convergence.single import (
+from phase_diagram_workflows.free_energies.ts_convergence import (
     current_bracket_resource_dict,
     refine_temperature_bracket_with_resubmission,
 )
-from phase_diagram_workflows.utils.executor_spec import ExecutorSpec
+from phase_diagram_workflows.utils import ExecutorSpec
 
 spec = ExecutorSpec(SingleNodeExecutor, {"max_cores": 1, "hostname_localhost": True, "cache_directory": "ts_cache"})
 bracket = (300.0, 500.0)
@@ -59,7 +59,7 @@ do so only when no job of this structure is queued or running.
 ## Look at the sweeps
 
 ```python
-from phase_diagram_workflows.free_energies.ts_convergence.plotting import plot_forward_backward
+from phase_diagram_workflows.free_energies.ts_convergence import plot_forward_backward
 
 fig, axes = plot_forward_backward(folder)
 ```
@@ -70,7 +70,7 @@ fig, axes = plot_forward_backward(folder)
 [phase diagram](phase_diagram.md):
 
 ```python
-from phase_diagram_workflows.free_energies.ts_convergence.results import collect_ts_results
+from phase_diagram_workflows.free_energies.ts_convergence import collect_ts_results
 
 collect_ts_results({"Al": folder}, tolerance=0.002, output_directory="free_energies")
 ```

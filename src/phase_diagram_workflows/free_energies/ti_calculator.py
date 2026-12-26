@@ -45,33 +45,22 @@ def _lammps_library_init_with_localhost_default(self, *args, hostname_localhost=
 
 pylammpsmpi.LammpsLibrary.__init__ = _lammps_library_init_with_localhost_default
 
-def _run_calphy(input_class: Calculation, lmp: Optional[Any] = None) -> None:
+def _run_calphy(input_class: Calculation) -> None:
     """Execute calphy calculation based on the input configuration.
 
     Parameters
     ----------
     input_class : Calculation
         Calphy Calculation object with all parameters configured
-    lmp : Optional[Any], optional
-        Not supported any more: calphy >= 2.0 starts its own LAMMPS session. Anything but
-        None raises a ValueError. To use an executor, submit the whole
-        ``calc_free_energy_with_calphy`` call to it.
 
     Raises
     ------
     ValueError
         If reference_phase is not 'solid' or 'liquid'
         If mode is not 'fe' (free energy), 'ts' (temperature scaling), or 'composition_scaling'
-        If lmp is given
     RuntimeError
         If calphy execution fails
     """
-    if lmp is not None:
-        raise ValueError(
-            "lmp is not supported any more: calphy >= 2.0 starts its own LAMMPS session. "
-            "Submit calc_free_energy_with_calphy itself to the executor instead."
-        )
-
     # Use the working directory from the lattice path (this is where files are written)
     lattice_path = Path(input_class.lattice)
     working_directory = str(lattice_path.parent)
@@ -332,7 +321,6 @@ def calc_free_energy_with_calphy(
     potential_df: pd.DataFrame,
     calphy_parameters: Dict[str, Any],
     working_directory: Optional[str],
-    lmp: Optional[Any] = None,
     metadata_dict: Optional[Dict[str, Any]] = None,
     user_dict: Optional[Dict[str, Any]] = None
 ) -> Tuple[Calculation, pd.DataFrame]:
@@ -361,12 +349,11 @@ def calc_free_energy_with_calphy(
         - file_format: 'lammps-data'
     working_directory : str
         Directory where calculations will be run
-    lmp : Optional[Any], optional
-        Not supported any more: calphy >= 2.0 starts its own LAMMPS session. Anything but
-        None raises a ValueError. To use an executor, submit the whole
-        ``calc_free_energy_with_calphy`` call to it.
     metadata_dict : Optional[Dict[str, Any]], optional
-        Accepted but currently unused.
+        Notes to keep with the calculation, e.g. ``{"phase": "fcc"}``. The function itself does not read them:
+        an executorlib executor with a ``cache_directory`` stores all arguments in the HDF5 file of the job, and
+        ``executorlib.get_cache_data`` returns them (``["input_kwargs"]["metadata_dict"]``). Pass it by name. The notes are part of
+        what identifies a job, so a job with changed notes runs again.
     user_dict : Optional[Dict[str, Any]], optional
         Optional dictionary for additional user-defined parameters. Accepted but
         currently unused; reserved for future extension.
@@ -434,7 +421,7 @@ def calc_free_energy_with_calphy(
                 working_directory=working_directory
             )
 
-            _run_calphy(input_class=input_class, lmp=lmp)
+            _run_calphy(input_class=input_class)
 
         df = gather_calphy_results_detailed(working_directory)
 

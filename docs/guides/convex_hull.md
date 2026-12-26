@@ -12,7 +12,7 @@ import os
 
 from executorlib import SlurmClusterExecutor
 from lammpsparser import get_potential_by_name
-from phase_diagram_workflows.phase_diagram.convex_hull import analyze_convex_hull, fetch_structures_and_energies
+from phase_diagram_workflows.phase_diagram import analyze_convex_hull, fetch_structures_and_energies
 
 potential_df = get_potential_by_name("1998--Liu-X-Y--Al-Mg--LAMMPS--ipr1").to_frame().transpose()
 # every line of the potential's Config has to end with a newline

@@ -33,7 +33,7 @@ The names in square brackets are optional. Leave out what you do not need.
 ## Check the installation
 
 ```bash
-python -c "from phase_diagram_workflows.free_energies import ti_calculator; from lammps import lammps; print('ok')"
+python -c "from phase_diagram_workflows.free_energies import calc_free_energy_with_calphy; from lammps import lammps; print('ok')"
 ```
 
 ## Interatomic potentials

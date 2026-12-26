@@ -35,7 +35,7 @@ parameters = {
 ## 3. Run it
 
 ```python
-from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+from phase_diagram_workflows.free_energies import calc_free_energy_with_calphy
 
 calculation, results = calc_free_energy_with_calphy(
     input_structure=structure,
@@ -59,7 +59,7 @@ steps, and check that the result no longer changes.
 The results stay on disk. In a new session:
 
 ```python
-from phase_diagram_workflows.free_energies.ti_calculator import gather_calphy_results_detailed
+from phase_diagram_workflows.free_energies import gather_calphy_results_detailed
 
 results = gather_calphy_results_detailed("al_300K")
 ```

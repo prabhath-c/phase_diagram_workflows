@@ -19,7 +19,7 @@ Al crystal has to say that its Mg fraction is 0, and a run with an Al-only poten
 ## Build the phases
 
 ```python
-from phase_diagram_workflows.phase_diagram.point_defect_phase_diagram import (
+from phase_diagram_workflows.phase_diagram import (
     build_defected_phase,
     build_interpolated_phase,
     compute_phase_diagram,

@@ -313,16 +313,6 @@ class TestRunCalphyDispatch:
             mock_alchemy.assert_called_once_with(calculation=input_class, simfolder=tmpdir)
             mock_liquid.assert_not_called()
 
-    @pytest.mark.parametrize('mode, reference_phase', [('fe', 'solid'), ('ts', 'liquid'), ('composition_scaling', 'solid')])
-    def test_an_external_lmp_is_refused(self, mode, reference_phase, tmp_path):
-        """calphy >= 2.0 does not take an lmp; say so before anything is run or written."""
-        from phase_diagram_workflows.free_energies.ti_calculator import _run_calphy
-
-        input_class = self._make_input_class(mode, reference_phase, str(tmp_path / 'run' / 'input_structure.data'))
-        with pytest.raises(ValueError, match="lmp is not supported"):
-            _run_calphy(input_class=input_class, lmp=Mock(name='lmp'))
-        assert not (tmp_path / 'run').exists()
-
     @patch('calphy.Alchemy')
     def test_composition_scaling_rejects_an_invalid_reference_phase(self, mock_alchemy):
         """The reference_phase is checked for every mode, not only for fe and ts."""
