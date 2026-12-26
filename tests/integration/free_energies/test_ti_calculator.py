@@ -237,17 +237,15 @@ class TestCompositionScalingRealCalphy:
         assert row["composition"]["Mg"] == pytest.approx(n_mg_target / n_atoms, abs=1e-6)
 
 
-class TestCompositionScalingWithExternalLmp:
-    """mode="composition_scaling" through an externally-managed
-    pylammpsmpi session (execution_mode="library", lmp=<SingleNodeExecutor-
-    backed LammpsLibrary>) should produce the same kind of sane result as
-    the plain path in TestCompositionScalingRealCalphy."""
+class TestCompositionScalingSubmittedToExecutor:
+    """mode="composition_scaling" with the whole calc_free_energy_with_calphy call
+    submitted to an executorlib executor, as the workflows do it: calphy starts its
+    own LAMMPS session inside the job, and the result comes back through the future."""
 
     def test_runs_to_completion_with_sane_free_energy(
         self, al_mg_eam_potential_df, tmp_path
     ):
         from executorlib import SingleNodeExecutor
-        from pylammpsmpi import LammpsLibrary, init_function
 
         structure = bulk("Al", cubic=True).repeat(4)  # 256 atoms
         n_atoms = len(structure)
@@ -279,22 +277,16 @@ class TestCompositionScalingWithExternalLmp:
             },
         }
 
-        with SingleNodeExecutor(
-            block_allocation=True,
-            hostname_localhost=True,
-            max_workers=1,
-            init_function=init_function,
-            cache_directory=str(tmp_path / "executorlib_cache"),
-            resource_dict={"cores": cores, "cwd": str(tmp_path)},
-        ) as executor:
-            lmp = LammpsLibrary(cores=cores, executor=executor)
-            calculation, df = calc_free_energy_with_calphy(
+        # hostname_localhost=True: see TestRefineWithChainRealExecutor in ts_convergence/test_single.py
+        with SingleNodeExecutor(max_workers=1, hostname_localhost=True) as executor:
+            future = executor.submit(
+                calc_free_energy_with_calphy,
                 input_structure=structure,
                 potential_df=al_mg_eam_potential_df,
                 calphy_parameters=calphy_parameters,
                 working_directory=str(tmp_path),
-                lmp=lmp,
             )
+            calculation, df = future.result()
 
         row = df.iloc[0]
         assert bool(row["status"]) is True
