@@ -13,6 +13,7 @@ jobs:
   test:
     name: Test on Python ${{ matrix.python-version }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20    # a normal run takes 3 to 7
     strategy:
       matrix:
         os: [ubuntu-latest]
