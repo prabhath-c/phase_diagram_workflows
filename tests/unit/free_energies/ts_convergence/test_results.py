@@ -86,4 +86,102 @@ def test_several_phases_one_call_and_rerun_overwrites(tmp_path):
         summary = collect_ts_results(roots, tolerance=float("inf"), output_directory=tmp_path / "out")
     assert list(summary["phase"]) == ["FCC", "HCP"]
     assert summary["finished"].all()
-    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["FCC_free_energy.pkl", "HCP_free_energy.pkl"]
+    assert sorted(p.name for p in (tmp_path / "out").iterdir()) == ["FCC_free_energy.pkl", "HCP_free_energy.pkl", "free_energy_summary.csv"]
+
+
+def test_phase_name_is_kept_apart_from_the_entry_name(tmp_path):
+    roots = {}
+    for name in ["c_0d0500", "c_0d1000"]:
+        roots[name] = tmp_path / "run" / name
+        write_bracket(roots[name], (300.0, 1000.0), 0.0005)
+    collect_ts_results(roots, tolerance=float("inf"), output_directory=tmp_path / "out", phase="FCC")
+
+    saved = pd.read_pickle(tmp_path / "out" / "c_0d1000_free_energy.pkl")
+    assert saved.attrs["phase"] == "FCC"
+    assert saved.attrs["name"] == "c_0d1000"
+
+
+def test_without_a_phase_each_entry_is_its_own_phase(tmp_path):
+    root = tmp_path / "run" / "FCC"
+    write_bracket(root, (300.0, 1000.0), 0.0005)
+    collect_ts_results({"FCC": root}, tolerance=float("inf"), output_directory=tmp_path / "out")
+
+    saved = pd.read_pickle(tmp_path / "out" / "FCC_free_energy.pkl")
+    assert saved.attrs["phase"] == saved.attrs["name"] == "FCC"
+
+
+def test_a_pickle_that_no_longer_meets_the_tolerance_is_removed(tmp_path):
+    root = tmp_path / "run" / "c_0d1000"
+    write_bracket(root, (300.0, 1000.0), 0.002)
+    summary = collect_ts_results({"c_0d1000": root}, tolerance=0.005, output_directory=tmp_path / "out")
+    pickle_path = tmp_path / "out" / "c_0d1000_free_energy.pkl"
+    assert pickle_path.exists() and not summary.loc[0, "stale_removed"]
+
+    summary = collect_ts_results({"c_0d1000": root}, tolerance=0.001, output_directory=tmp_path / "out")
+    assert not summary.loc[0, "finished"]
+    assert summary.loc[0, "stale_removed"]
+    assert not pickle_path.exists()
+
+
+def test_only_the_pickles_of_the_collected_entries_are_touched(tmp_path):
+    (tmp_path / "out").mkdir()
+    other = tmp_path / "out" / "c_0d4340_free_energy.pkl"      # e.g. the copy of the stoichiometric run
+    pd.DataFrame({"temperature": [300.0]}).to_pickle(other)
+    root = tmp_path / "run" / "c_0d1000"
+    write_bracket(root, (300.0, 1000.0), 0.002)
+    collect_ts_results({"c_0d1000": root}, tolerance=0.001, output_directory=tmp_path / "out")
+    assert other.exists()
+
+
+def test_summary_csv_has_one_row_per_pickle_in_the_folder(tmp_path):
+    roots = {}
+    for name, criterion in [("c_0d0500", 0.0005), ("c_0d1000", 0.002)]:
+        roots[name] = tmp_path / "run" / name
+        write_bracket(roots[name], (300.0, 1000.0), criterion)
+    collect_ts_results(roots, tolerance=float("inf"), output_directory=tmp_path / "out", phase="FCC")
+
+    summary = pd.read_csv(tmp_path / "out" / "free_energy_summary.csv")
+    assert list(summary["name"]) == ["c_0d0500", "c_0d1000"]
+    assert set(summary["phase"]) == {"FCC"}
+    assert list(summary["criterion"]) == [0.0005, 0.002]
+    assert set(summary["t_high"]) == {1000.0}
+    assert set(summary["tolerance"]) == {float("inf")}
+    assert (summary["pickle"] == ["c_0d0500_free_energy.pkl", "c_0d1000_free_energy.pkl"]).all()
+
+
+def test_summary_follows_the_files_when_a_pickle_is_removed_or_copied_in(tmp_path):
+    roots = {}
+    for name in ["c_0d0500", "c_0d1000"]:
+        roots[name] = tmp_path / "run" / name
+        write_bracket(roots[name], (300.0, 1000.0), 0.002)
+    collect_ts_results(roots, tolerance=float("inf"), output_directory=tmp_path / "out")
+    copied = pd.read_pickle(tmp_path / "out" / "c_0d0500_free_energy.pkl")      # e.g. the copy of a stoichiometric run
+    copied.attrs["composition"] = {"Al": 0.4, "Mg": 0.6}
+    copied.attrs["name"] = "c_0d6000"
+    copied.to_pickle(tmp_path / "out" / "c_0d6000_free_energy.pkl")
+
+    collect_ts_results(roots, tolerance=0.001, output_directory=tmp_path / "out")      # both are above it now
+    summary = pd.read_csv(tmp_path / "out" / "free_energy_summary.csv")
+    assert list(summary["name"]) == ["c_0d6000"]
+    assert summary.loc[0, "c_Mg"] == 0.6
+
+
+def test_summary_says_which_criterion_a_pickle_was_judged_by(tmp_path):
+    root = tmp_path / "run" / "new"
+    write_bracket(root, (300.0, 1000.0), 0.0005)
+    collect_ts_results({"new": root}, tolerance=float("inf"), output_directory=tmp_path / "out")
+    old = pd.read_pickle(tmp_path / "out" / "new_free_energy.pkl")
+    old.attrs["name"] = "old"
+    del old.attrs["criterion_kind"]                                   # a pickle from before the switch
+    old.to_pickle(tmp_path / "out" / "old_free_energy.pkl")
+
+    table = results_module.write_free_energy_summary(tmp_path / "out").set_index("name")
+    assert table.loc["new", "criterion_kind"] == "ts_dissipation"
+    assert table.loc["old", "criterion_kind"] == "closure"
+
+
+def test_summary_of_an_empty_folder_has_the_columns(tmp_path):
+    from phase_diagram_workflows.free_energies.ts_convergence.results import write_free_energy_summary
+    table = write_free_energy_summary(tmp_path / "empty")
+    assert len(table) == 0 and "t_high" in table.columns
+    assert (tmp_path / "empty" / "free_energy_summary.csv").exists()
