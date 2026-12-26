@@ -322,7 +322,6 @@ def calc_free_energy_with_calphy(
     calphy_parameters: Dict[str, Any],
     working_directory: Optional[str],
     metadata_dict: Optional[Dict[str, Any]] = None,
-    user_dict: Optional[Dict[str, Any]] = None
 ) -> Tuple[Calculation, pd.DataFrame]:
     """Main function to calculate free energy using calphy with LAMMPS potentials.
 
@@ -354,9 +353,6 @@ def calc_free_energy_with_calphy(
         an executorlib executor with a ``cache_directory`` stores all arguments in the HDF5 file of the job, and
         ``executorlib.get_cache_data`` returns them (``["input_kwargs"]["metadata_dict"]``). Pass it by name. The notes are part of
         what identifies a job, so a job with changed notes runs again.
-    user_dict : Optional[Dict[str, Any]], optional
-        Optional dictionary for additional user-defined parameters. Accepted but
-        currently unused; reserved for future extension.
 
     Returns
     -------
