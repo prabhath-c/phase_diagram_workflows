@@ -10,7 +10,7 @@ dependencies:
 
   # Core dependencies
   - ase
-  - calphy
+  - calphy>=2.0.0
   - lammps
   - pandas
   - lammpsparser

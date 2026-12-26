@@ -1,6 +1,21 @@
 """
 Integration tests for phase_diagram_workflows.free_energies.ti_calculator.
 
+Real calphy + real LAMMPS runs -- no mocking. Complements
+tests/unit/free_energies/test_ti_calculator.py's fast mocked tests (which check
+our own dispatch/argument-forwarding contract in isolation) with genuine
+end-to-end confidence that mode="composition_scaling" actually drives calphy's
+Alchemy class to completion and produces a sane result.
+
+monte_carlo.use_custom_lammps is left False deliberately: True sends LAMMPS a
+`fix atom/swap ... noforce yes localE yes` command, where `noforce`/`localE`
+are keywords added by the `thermoatoms/lammps` fork (O(1) per-atom energy
+evaluation for identity-exchange swaps), not present in plain LAMMPS. CI
+installs plain conda-forge `lammps`, so a custom-swap run would hit a hard
+LAMMPS parse error ("Illegal fix atom/swap command"), not a graceful skip.
+Plain (non-custom) `fix atom/swap` -- exercised here -- is standard LAMMPS
+(the MC package) and needs no special build.
+
 Runs real, small, fast calphy calculations rather than fabricating output;
 edge cases (a file missing/incomplete, as if a job crashed mid-write) are
 exercised by deleting one file from a genuine calphy run's output.
@@ -8,6 +23,7 @@ exercised by deleting one file from a genuine calphy run's output.
 
 import os
 import shutil
+import sys
 import tempfile
 
 import numpy as np
@@ -19,6 +35,7 @@ from phase_diagram_workflows.free_energies.ti_calculator import (
     calc_free_energy_with_calphy,
     gather_calphy_results_detailed,
 )
+
 
 def _real_base_params(mode, temperature):
     return {
@@ -144,3 +161,144 @@ class TestGatherCalphyResultsDetailed:
         assert not np.isnan(row["free_energy"])
         assert row["free_energy_error"] == 0.0
 
+
+@pytest.fixture(scope="module")
+def al_mg_eam_potential_df():
+    """Same real Al-Mg EAM potential used by tests/integration/phase_diagram's
+    real-LAMMPS fixture, via lammpsparser + iprpy-data (already a CI dependency,
+    see .ci_support/environment.yml)."""
+    from lammpsparser import get_potential_by_name
+
+    resource_path = os.path.join(sys.prefix, "share", "iprpy")
+    potential_df = get_potential_by_name(
+        "1998--Liu-X-Y--Al-Mg--LAMMPS--ipr1", resource_path=resource_path
+    )
+    potential_df = potential_df.to_frame().transpose()
+    potential_df["Config"] = potential_df["Config"].apply(
+        lambda cfg: [s if s.endswith("\n") else s + "\n" for s in cfg]
+    )
+    return potential_df
+
+
+class TestCompositionScalingRealCalphy:
+    """mode="composition_scaling" end-to-end through Alchemy, no executor.
+
+    Small system and step counts, chosen to keep this fast (a few seconds)
+    while still exercising the real switching + MC-swap + mass_integration
+    pipeline that the unit tests mock out entirely.
+    """
+
+    def test_runs_to_completion_with_sane_free_energy(self, al_mg_eam_potential_df, tmp_path):
+        structure = bulk("Al", cubic=True).repeat(3)  # 108 atoms
+        n_atoms = len(structure)
+        n_mg_target = 2
+
+        calphy_parameters = {
+            "mode": "composition_scaling",
+            "temperature": 300,
+            "n_equilibration_steps": 2000,
+            "n_switching_steps": 2000,
+            "n_print_steps": 0,
+            "equilibration_control": "nose-hoover",
+            "queue": {"cores": 1, "scheduler": "local"},
+            "reference_phase": "solid",
+            "file_format": "lammps-data",
+            "reference_composition": 0.0,
+            "composition_scaling": {
+                "output_chemical_composition": {
+                    "Al": n_atoms - n_mg_target,
+                    "Mg": n_mg_target,
+                },
+            },
+            "monte_carlo": {
+                "n_steps": 20,
+                "n_swaps": 20,
+                "use_custom_lammps": False,
+            },
+        }
+
+        calculation, df = calc_free_energy_with_calphy(
+            input_structure=structure,
+            potential_df=al_mg_eam_potential_df,
+            calphy_parameters=calphy_parameters,
+            working_directory=str(tmp_path),
+        )
+
+        row = df.iloc[0]
+        assert bool(row["status"]) is True
+        assert row["calculation_mode"] == "composition_scaling"
+        assert row["reference_phase"] == "solid"
+        # the job gives the free-energy difference to the starting composition only: there is no absolute free energy
+        assert np.isfinite(row["delta_free_energy"])
+        # turning Al into Mg costs about 1.9 eV per transformed atom with this EAM potential: positive, and well below 3 eV per atom
+        assert 0.0 < row["delta_free_energy"] < 3.0 * n_mg_target / n_atoms
+        assert abs(row["dissipation"]) < 1e-3    # eV/atom: the switching is reversible (about 3e-5 here)
+        assert "free_energy" not in row.index
+        assert row["composition"]["Mg"] == pytest.approx(n_mg_target / n_atoms, abs=1e-6)
+
+
+class TestCompositionScalingSubmittedToExecutor:
+    """mode="composition_scaling" with the whole calc_free_energy_with_calphy call
+    submitted to an executorlib executor, as the workflows do it: calphy starts its
+    own LAMMPS session inside the job, and the result comes back through the future."""
+
+    def test_runs_to_completion_with_sane_free_energy(
+        self, al_mg_eam_potential_df, tmp_path
+    ):
+        from executorlib import SingleNodeExecutor
+
+        structure = bulk("Al", cubic=True).repeat(3)  # 108 atoms
+        n_atoms = len(structure)
+        n_mg_target = 2
+
+        calphy_parameters = {
+            "mode": "composition_scaling",
+            "temperature": 300,
+            "n_equilibration_steps": 2000,
+            "n_switching_steps": 2000,
+            "n_print_steps": 0,
+            "equilibration_control": "nose-hoover",
+            "execution_mode": "library",
+            "queue": {"cores": 1, "scheduler": "local"},
+            "reference_phase": "solid",
+            "file_format": "lammps-data",
+            "reference_composition": 0.0,
+            "composition_scaling": {
+                "output_chemical_composition": {
+                    "Al": n_atoms - n_mg_target,
+                    "Mg": n_mg_target,
+                },
+            },
+            "monte_carlo": {
+                "n_steps": 20,
+                "n_swaps": 20,
+                "use_custom_lammps": False,
+            },
+        }
+
+        # hostname_localhost=True: see TestRefineWithChainRealExecutor in ts_convergence/test_single.py.
+        # No `with`: leaving it waits for the job, so a stuck job would block pytest-timeout too.
+        executor = SingleNodeExecutor(max_workers=1, hostname_localhost=True)
+        try:
+            future = executor.submit(
+                calc_free_energy_with_calphy,
+                input_structure=structure,
+                potential_df=al_mg_eam_potential_df,
+                calphy_parameters=calphy_parameters,
+                working_directory=str(tmp_path),
+            )
+            calculation, df = future.result(timeout=100)
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)
+
+        row = df.iloc[0]
+        assert bool(row["status"]) is True
+        assert row["calculation_mode"] == "composition_scaling"
+        assert row["reference_phase"] == "solid"
+        # the job gives the free-energy difference to the starting composition only: there is no absolute free energy
+        assert np.isfinite(row["delta_free_energy"])
+        # turning Al into Mg costs about 1.9 eV per transformed atom with this EAM potential: positive, and well below 3 eV per atom
+        assert 0.0 < row["delta_free_energy"] < 3.0 * n_mg_target / n_atoms
+        assert abs(row["dissipation"]) < 1e-3    # eV/atom: the switching is reversible (about 3e-5 here)
+        assert "free_energy" not in row.index
+        assert row["composition"]["Mg"] == pytest.approx(n_mg_target / n_atoms, abs=1e-6)
