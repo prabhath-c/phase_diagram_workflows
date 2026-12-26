@@ -135,6 +135,11 @@ class TestStoring:
         assert {"defect_label", "intercept", "intercept_landau", "dmu_landau_exact", "E_pristine"} <= set(table.columns)
         assert "atoms_opt" not in table.columns and len(table) == len(records)
 
+    def test_missing_output_folder_is_created(self, tmp_path):
+        folder = tmp_path / "Al_fcc" / "Vacancy"
+        paths = save_defect_results([{"defect_label": "Al_vac_4a"}], str(folder), "vacancy")
+        assert load_defect_results(paths["zip"]) == [{"defect_label": "Al_vac_4a"}]
+
     def test_nothing_to_save_raises(self, tmp_path):
         with pytest.raises(ValueError, match="no records"):
             save_defect_results([], str(tmp_path), "vacancy")
