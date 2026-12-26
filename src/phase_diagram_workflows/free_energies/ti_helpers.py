@@ -376,6 +376,8 @@ def _build_calphy_config(
     RuntimeError
         If configuration building fails
     """
+    # a copy: "lattice" is set below; left in the caller's dict, their next calculation would use this structure
+    calphy_parameters = dict(calphy_parameters)
     try:
         if working_directory is None:
             working_directory = os.getcwd()

@@ -11,8 +11,10 @@ import pandas as pd
 import pytest
 from ase.atoms import Atoms
 from ase.build import bulk
+from ase.io import read
 
 from phase_diagram_workflows.free_energies.ti_helpers import (
+    _build_calphy_config,
     _ensure_elements_and_masses,
     _validate_calphy_parameters,
     _validate_input_structure,
@@ -207,3 +209,25 @@ class TestWorkingDirectoryContext:
             # Should be back to original directory despite error
             assert os.getcwd() == original_dir
 
+
+class TestBuildCalphyConfig:
+    """Tests for _build_calphy_config()"""
+
+    def test_one_parameter_dict_for_two_calculations_keeps_their_structures_apart(self, tmp_path):
+        """The path of the first structure must not stay in the caller's dict: the second calculation would use it."""
+        (tmp_path / "Al.eam").write_text("")    # calphy wants the potential file to exist
+        potential = pd.DataFrame({
+            "Species": [["Al"]],
+            "Config": [["pair_style eam\n", f"pair_coeff * * {tmp_path / 'Al.eam'}\n"]],
+        })
+        parameters = {"mode": "fe", "temperature": 300, "reference_phase": "solid", "file_format": "lammps-data"}
+        before = dict(parameters)
+
+        n_atoms = []
+        for name, structure in [("small", bulk("Al", cubic=True)), ("large", bulk("Al", cubic=True).repeat(2))]:
+            with _working_directory_context(str(tmp_path / name)):
+                lattice = _build_calphy_config(structure, potential, parameters, str(tmp_path / name)).lattice
+                n_atoms.append(len(read(lattice, format="lammps-data")))
+
+        assert n_atoms == [4, 32]
+        assert parameters == before
