@@ -239,11 +239,9 @@ class TestCompositionScalingRealCalphy:
 
 class TestCompositionScalingSubmittedToExecutor:
     """mode="composition_scaling" with the whole calc_free_energy_with_calphy call
-    submitted to an executorlib executor, as the workflows do it: calphy runs LAMMPS
-    inside the job, and the result comes back through the future.
-
-    With calphy's default execution_mode, like the other real runs here: on GitHub runners
-    with a "mana" network card, MPI fails to start in "library" mode."""
+    submitted to an executorlib executor, as the workflows do it: calphy starts its
+    own LAMMPS session inside the job (execution_mode="library", as in the notebooks),
+    and the result comes back through the future."""
 
     def test_runs_to_completion_with_sane_free_energy(
         self, al_mg_eam_potential_df, tmp_path
@@ -261,6 +259,7 @@ class TestCompositionScalingSubmittedToExecutor:
             "n_switching_steps": 2000,
             "n_print_steps": 0,
             "equilibration_control": "nose-hoover",
+            "execution_mode": "library",
             "queue": {"cores": 1, "scheduler": "local"},
             "reference_phase": "solid",
             "file_format": "lammps-data",
