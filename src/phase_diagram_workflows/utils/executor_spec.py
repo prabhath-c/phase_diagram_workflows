@@ -42,7 +42,8 @@ class ExecutorSpec:
     Raises
     ------
     ValueError
-        If ``executor_class`` and ``kwargs`` cannot be pickled.
+        If ``executor_class`` and ``kwargs`` cannot be pickled, or if ``kwargs["resource_dict"]`` still has the
+        old key ``run_time_limit`` (now ``run_time_max``).
     """
 
     executor_class: type
@@ -50,6 +51,11 @@ class ExecutorSpec:
     detach: Optional[bool] = None
 
     def __post_init__(self) -> None:
+        if "run_time_limit" in (self.kwargs.get("resource_dict") or {}):
+            raise ValueError(
+                "'run_time_limit' in resource_dict is not an executorlib key any more (it was renamed to 'run_time_max' in "
+                "executorlib 1.9.3); it would be ignored and the job would get the queue's maximum run time."
+            )
         try:
             pickle.dumps((self.executor_class, self.kwargs, self.detach))
         except Exception as error:
