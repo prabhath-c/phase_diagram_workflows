@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 from ase.build import bulk
 
+import phase_diagram_workflows.free_energies.ts_convergence.many as many_module
 import phase_diagram_workflows.free_energies.ts_convergence.single as single_module
 from phase_diagram_workflows.free_energies.ts_convergence.many import (
     load_discovered_tolerance,
@@ -197,3 +198,42 @@ def test_an_executor_that_does_not_detach_returns_when_everything_is_done(phase,
     result = refine_many_structures_with_discovered_tolerance(**arguments(tmp_path, CRITERIA, executor_class=RecordingExecutor))
     assert result["tolerance"] == pytest.approx((0.0007 * 0.030) ** 0.5)
     assert result["narrowing_submitted"] == ["c", "d"]
+
+
+class TestTheCoordinatingJob:
+    """`_discover_tolerance_and_narrow`, called as the job would."""
+
+    def _run(self, tmp_path, **overrides):
+        settings = arguments(tmp_path, ["a"], **overrides)
+        return many_module._discover_tolerance_and_narrow(
+            **settings, step_lower=None, scale_switching_steps_with_range=True, max_iterations=0,
+            min_gap_ratio=5.0, noise_floor=1e-4, fallback_tolerance=None,
+        )
+
+    def test_a_first_bracket_without_a_result_decides_nothing(self, phase, tmp_path):
+        phase({})
+        with pytest.raises(RuntimeError, match=r"no result for \['a'\]"):
+            self._run(tmp_path)
+        assert load_discovered_tolerance(str(tmp_path / "phase")) is None
+
+    def test_a_tolerance_that_is_there_already_is_used(self, phase, tmp_path):
+        phase({"a": {1000.0: 0.0004}})
+        (tmp_path / "phase").mkdir()
+        (tmp_path / "phase" / "tolerance.json").write_text(json.dumps({"tolerance": 0.005}))
+        assert self._run(tmp_path) == {"tolerance": 0.005, "narrowing_submitted": ["a"]}
+
+
+def test_the_cached_failure_of_an_earlier_coordinating_job_is_removed(phase, tmp_path):
+    phase(TestNoGap.flat)
+    settings = arguments(tmp_path, TestNoGap.flat, executor_spec=ExecutorSpec(SlurmClusterExecutor, {"cache_directory": str(tmp_path)}))
+    with pytest.raises(ValueError, match="fallback_tolerance"):
+        refine_many_structures_with_discovered_tolerance(**settings)
+    keys = [resources["cache_key"] for executor in RecordingExecutor.instances for resources in executor.resource_dicts]
+    (task,) = [key for key in keys if key.startswith("discover_tolerance")]
+    left_over = tmp_path / f"{task}_o.h5"
+    left_over.write_text("")
+
+    result = refine_many_structures_with_discovered_tolerance(**settings, fallback_tolerance=0.002)
+
+    assert not left_over.exists()      # executorlib would have returned it instead of running the job
+    assert load_discovered_tolerance(str(tmp_path / "phase")) == 0.002 and result["first_brackets_submitted"] == []

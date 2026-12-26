@@ -244,9 +244,9 @@ def compute_phase_diagram(
         save_phase_diagram(phases, temperatures, cache_path, n_mu, **kwargs)
         return pd.read_pickle(cache_path)
     os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
+    executor = executor_spec.create()    # before the marker: if this fails, nothing was submitted
     with open(marker, "w") as handle:
         handle.write("submitted\n")
-    executor = executor_spec.create()
     try:
         executor.submit(save_phase_diagram, list(phases), temperatures, cache_path, n_mu, **kwargs)
     except BaseException:

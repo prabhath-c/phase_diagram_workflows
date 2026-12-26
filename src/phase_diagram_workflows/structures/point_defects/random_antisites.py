@@ -103,7 +103,7 @@ def generate_random_binary_structures(
                 symbols_orig[replace_indices] = main_element
                 approx = ['antisites']
 
-            elif delta_n == 0:
+            else:
                 approx = ["stoichiometric"]
 
         final_seed = seed

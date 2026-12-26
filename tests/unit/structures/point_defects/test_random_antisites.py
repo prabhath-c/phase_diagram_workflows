@@ -344,3 +344,16 @@ class TestGenerateAntisiteStructures:
         df = generate_antisite_structures(base, concentrations=[0.5, 0.25, 0.5], seed=3)
         assert df.iloc[0]["atoms"].get_chemical_symbols() == df.iloc[2]["atoms"].get_chemical_symbols()
         assert df.iloc[1]["atoms"].symbols.count("Mg") == 8
+
+
+class TestBinaryStructuresOfOtherHosts:
+    def test_more_atoms_to_replace_than_there_are(self):
+        base = bulk("Al", cubic=True)
+        base.set_chemical_symbols(["Al", "Zn", "Zn", "Zn"])
+        with pytest.raises(ValueError, match="not enough Al"):
+            generate_random_binary_structures(base, concentrations=[0.5])
+
+    def test_without_the_antisite_approximation_the_structure_stays_as_it_is(self):
+        base = bulk("Al", cubic=True)
+        table = generate_random_binary_structures(base, concentrations=[0.5], approximations=["stoichiometric"])
+        assert table.iloc[0]["atoms"].get_chemical_symbols() == ["Al"] * 4

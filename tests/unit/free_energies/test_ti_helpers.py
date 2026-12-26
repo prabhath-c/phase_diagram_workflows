@@ -14,6 +14,10 @@ from ase.build import bulk
 from ase.io import read
 
 from phase_diagram_workflows.free_energies.ti_helpers import (
+    _create_input_class,
+    _ensure_potential,
+    _validate_metadata,
+    _write_structure,
     _build_calphy_config,
     _ensure_elements_and_masses,
     _validate_calphy_parameters,
@@ -231,3 +235,99 @@ class TestBuildCalphyConfig:
 
         assert n_atoms == [4, 32]
         assert parameters == before
+
+    def test_a_lattice_that_is_given_is_used_and_nothing_is_written(self, tmp_path):
+        (tmp_path / "Al.eam").write_text("")
+        lattice = tmp_path / "given.data"
+        _write_structure(bulk("Al", cubic=True), pd.DataFrame({"Species": [["Al"]]}), "given.data", str(tmp_path))
+        parameters = {
+            "mode": "fe", "temperature": 300, "reference_phase": "solid", "file_format": "lammps-data", "lattice": str(lattice),
+            "pair_style": "eam", "pair_coeff": f"* * {tmp_path / 'Al.eam'}", "element": ["Al"], "mass": [26.98],
+        }
+        with _working_directory_context(str(tmp_path / "run")):
+            larger = bulk("Al", cubic=True).repeat(2)
+            calculation = _build_calphy_config(larger, pd.DataFrame(), parameters, None)   # None: the current folder
+            assert len(read(calculation.lattice, format="lammps-data")) == 4
+
+        assert not (tmp_path / "run" / "input_structure.data").exists()
+
+    def test_a_missing_folder_is_created(self, tmp_path):
+        (tmp_path / "Al.eam").write_text("")
+        potential = pd.DataFrame({"Species": [["Al"]], "Config": [["pair_style eam", f"pair_coeff * * {tmp_path / 'Al.eam'}"]]})
+        parameters = {"mode": "fe", "temperature": 300, "reference_phase": "solid", "file_format": "lammps-data"}
+        with _working_directory_context(str(tmp_path)):
+            _build_calphy_config(bulk("Al", cubic=True), potential, parameters, str(tmp_path / "new" / "run"))
+        assert (tmp_path / "new" / "run" / "input_structure.data").is_file()
+
+    def test_an_error_that_explains_itself_arrives_unchanged(self, tmp_path):
+        with pytest.raises(ValueError, match="^The selected potential does not support"):
+            _build_calphy_config(bulk("Al"), pd.DataFrame({"Species": [["Mg"]]}), {}, str(tmp_path))
+
+    def test_a_folder_that_cannot_be_created(self, tmp_path):
+        (tmp_path / "file").write_text("")
+        with pytest.raises(RuntimeError, match="Failed to build calphy configuration: NotADirectoryError"):
+            _build_calphy_config(bulk("Al", cubic=True), pd.DataFrame(), {}, str(tmp_path / "file" / "run"))
+
+
+class TestWriteStructure:
+    """Tests for _write_structure()"""
+
+    def test_an_element_the_potential_does_not_have(self, tmp_path):
+        with pytest.raises(ValueError, match="does not support element.*Al"):
+            _write_structure(bulk("Al"), pd.DataFrame({"Species": [["Mg"]]}), "x.data", str(tmp_path))
+
+    def test_a_potential_table_without_rows(self, tmp_path):
+        with pytest.raises(RuntimeError, match="Failed to write structure to file 'x.data'"):
+            _write_structure(bulk("Al"), pd.DataFrame({"Species": []}), "x.data", str(tmp_path))
+
+
+class TestEnsurePotential:
+    """Tests for _ensure_potential()"""
+
+    config = pd.DataFrame({"Config": [["pair_style eam\n", "pair_coeff * * Al.eam\n"]]})
+
+    def test_what_is_missing_is_read_from_the_potential_and_what_is_given_is_kept(self):
+        assert _ensure_potential({}, self.config) == {"pair_style": "eam", "pair_coeff": "* * Al.eam"}
+        assert _ensure_potential({"pair_style": "mine"}, self.config) == {"pair_style": "mine", "pair_coeff": "* * Al.eam"}
+        assert _ensure_potential({"pair_coeff": "mine"}, self.config) == {"pair_style": "eam", "pair_coeff": "mine"}
+
+    @pytest.mark.parametrize("potential, message", [
+        (pd.DataFrame({"Species": [["Al"]]}), "'Config' column not found"),
+        (pd.DataFrame({"Config": [[]]}), "Config data is empty"),
+        (pd.DataFrame({"Config": [["units metal", "pair_style eam"]]}), "Could not extract pair_coeff"),
+    ])
+    def test_a_config_without_the_pair_lines(self, potential, message):
+        with pytest.raises(ValueError, match=message):
+            _ensure_potential({}, potential)
+
+    def test_a_config_that_is_not_a_list_of_lines(self):
+        with pytest.raises(RuntimeError, match="Failed to extract potential parameters: TypeError"):
+            _ensure_potential({}, pd.DataFrame({"Config": [5]}))
+
+
+class TestElementsAndMassesOfBadOrPartialInput:
+    """More of _ensure_elements_and_masses()"""
+
+    def test_explicit_elements_are_kept_and_only_the_masses_added(self):
+        parameters = _ensure_elements_and_masses(bulk("Al"), pd.DataFrame({"Species": [["Al"]]}), {"element": ["X"]})
+        assert parameters["element"] == ["X"]
+        assert parameters["mass"] == [pytest.approx(26.98, abs=0.01)]
+
+    def test_no_species_column(self):
+        with pytest.raises(ValueError, match="'Species' column not found"):
+            _ensure_elements_and_masses(bulk("Al"), pd.DataFrame({"Config": [[]]}), {})
+
+    def test_a_potential_table_without_rows(self):
+        with pytest.raises(RuntimeError, match="Failed to set elements and masses: IndexError"):
+            _ensure_elements_and_masses(bulk("Al"), pd.DataFrame({"Species": []}), {})
+
+
+def test_metadata_has_to_be_a_dict():
+    _validate_metadata({})
+    with pytest.raises(TypeError, match="metadata must be a dict, got list"):
+        _validate_metadata([])
+
+
+def test_parameters_calphy_refuses_raise_a_value_error():
+    with pytest.raises(ValueError, match="Invalid parameters"):
+        _create_input_class({"mode": "fe", "temperature": "warm"})

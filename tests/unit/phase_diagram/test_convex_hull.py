@@ -390,6 +390,10 @@ class TestPlotConvexHull:
         with warnings_as_errors():
             plot_convex_hull(HULL_DF_WITH_DIP, x_col="x", energy_col="mixing_energy", yrange=(-0.1, 0.1))
 
+    def test_hover_shows_only_the_columns_asked_for(self):
+        fig, _ = plot_convex_hull(HULL_DF, x_col="x", energy_col="mixing_energy", hover_cols=["formula_pretty"])
+        assert fig.data[0].hovertemplate.startswith("formula_pretty: %{customdata[0]}<br><extra>")
+
     def test_element_produces_html_subscript_label(self):
         fig, _ = plot_convex_hull(HULL_DF, x_col="x", energy_col="mixing_energy", element="Mg")
         assert fig.layout.xaxis.title.text == "x<sub>Mg</sub>"
@@ -438,6 +442,11 @@ class TestPlotConvexHullMatplotlib:
     def test_warns_when_yrange_clips_a_hull_point(self):
         with pytest.warns(UserWarning, match="clips"):
             plot_convex_hull_matplotlib(HULL_DF_WITH_DIP, x_col="x", energy_col="mixing_energy", yrange=(-0.02, 0.1))
+
+    def test_no_warning_when_yrange_contains_the_hull(self):
+        with warnings_as_errors():
+            _, ax, _ = plot_convex_hull_matplotlib(HULL_DF_WITH_DIP, x_col="x", energy_col="mixing_energy", yrange=(-0.1, 0.1))
+        assert ax.get_ylim() == (-0.1, 0.1)
 
     def test_reuses_provided_axes(self):
         fig, ax = plt.subplots()

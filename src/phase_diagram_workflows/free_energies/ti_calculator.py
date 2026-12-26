@@ -362,8 +362,7 @@ def calc_free_energy_with_calphy(
         None raises a ValueError. To use an executor, submit the whole
         ``calc_free_energy_with_calphy`` call to it.
     metadata_dict : Optional[Dict[str, Any]], optional
-        Optional dictionary for storing user-defined metadata in executorlib's cache.
-        Used when lmp is provided to enable result caching and retrieval.
+        Accepted but currently unused.
     user_dict : Optional[Dict[str, Any]], optional
         Optional dictionary for additional user-defined parameters. Accepted but
         currently unused; reserved for future extension.

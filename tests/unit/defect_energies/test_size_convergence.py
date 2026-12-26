@@ -104,6 +104,11 @@ class TestLoadSizeConvergence:
         assert list(table["edge_clears_2rcut"]) == [True, True]
         assert (tmp_path / "size_convergence.csv").is_file()
 
+    def test_without_save_nothing_is_written(self, tmp_path):
+        _write_result(tmp_path / "repeat_2x2x2", (2, 2, 2), 32, 0.70)
+        assert len(load_size_convergence(str(tmp_path), save=False)) == 1
+        assert not (tmp_path / "size_convergence.csv").exists()
+
     def test_empty_folder_gives_empty_table(self, tmp_path):
         assert load_size_convergence(str(tmp_path / "none")).empty
 
@@ -131,6 +136,48 @@ class TestConvergeFormationEnergy:
         assert submitted[0][1]["threads_per_core"] == 1 and submitted[1][1]["threads_per_core"] == 16   # 5324 atoms
         assert all(s[1]["queue"] == "cmmg" and s[1]["cores"] == 1 for s in submitted)
         assert len({s[1]["cache_key"] for s in submitted}) == 2
+
+    def test_follow_waits_for_the_submitted_sizes_and_nothing_is_submitted_once_all_are_done(self, tmp_path, monkeypatch):
+        SlurmClusterExecutor.submitted = submitted = []
+        followed = []
+        monkeypatch.setattr(size_convergence, "follow_jobs", lambda folder, names, interval: followed.append((names, interval)))
+        run = lambda: converge_formation_energy(
+            self.unit_cell, self.orbit, "vacancy", repeats=[2, 3], working_directory=str(tmp_path),
+            executor_spec=ExecutorSpec(SlurmClusterExecutor), follow=True, follow_interval=7, **self.common,
+        )
+        _write_result(tmp_path / "repeat_2x2x2", (2, 2, 2), 32, 0.7)
+        run()
+        assert followed == [(["repeat_3x3x3"], 7)] and len(submitted) == 1
+
+        _write_result(tmp_path / "repeat_3x3x3", (3, 3, 3), 108, 0.7)
+        assert len(run()) == 2
+        assert len(followed) == 1 and len(submitted) == 1
+
+    def test_with_relax_volume_the_pristine_supercell_is_relaxed_like_the_defect_one(self, tmp_path, monkeypatch):
+        from atomistics.calculators.lammps import libcalculator
+
+        relaxed = []
+
+        def relax(atoms, potential_df, relax_volume, *args, **kwargs):
+            relaxed.append((len(atoms), relax_volume))
+            stretched = atoms.copy()
+            stretched.set_cell(atoms.cell * 1.01, scale_atoms=True)
+            return stretched
+
+        computed = []
+
+        def static(structure, potential_dataframe, cores):
+            computed.append(structure.cell[0, 0])
+            return {"energy": -3.0 * len(structure), "forces": np.zeros((len(structure), 3))}
+
+        monkeypatch.setattr(size_convergence, "relax_atoms", relax)
+        monkeypatch.setattr(libcalculator, "calc_static_with_lammpslib", static)
+        table = converge_formation_energy(
+            self.unit_cell, self.orbit, "vacancy", repeats=[2], working_directory=str(tmp_path), relax_volume=True, **self.common
+        )
+        assert relaxed == [(32, True), (31, True)]
+        assert computed == pytest.approx([8.1 * 1.01] * 2)       # both energies are of the relaxed cells
+        assert table.loc[0, "E_formation"] == pytest.approx(0.0)
 
     def test_duplicate_sizes_a_kind_that_does_not_fit_and_a_wrong_site_raise(self, tmp_path):
         with pytest.raises(ValueError, match="twice"):
@@ -181,6 +228,8 @@ class TestSummarizeSizeConvergence:
         (tmp_path / "notebook" / "converged_size.json").write_text("{}")
         _, converged = summarize_size_convergence(str(tmp_path / "ptmp"), "x", str(tmp_path / "notebook"))
         assert converged is None and not (tmp_path / "notebook" / "converged_size.json").exists()
+        _, converged = summarize_size_convergence(str(tmp_path / "ptmp"), "x", str(tmp_path / "notebook"))   # nor is one needed
+        assert converged is None
 
     def test_no_results_raises(self, tmp_path):
         with pytest.raises(ValueError, match="no results"):

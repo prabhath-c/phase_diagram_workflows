@@ -294,10 +294,7 @@ def _zero_crossings(x, dom, Ef_dom, table):
     pos = Ef_dom > 0
     out = []
     for ci in np.where(np.diff(pos.astype(int)) != 0)[0]:
-        den = Ef_dom[ci + 1] - Ef_dom[ci]
-        if abs(den) < 1e-12:
-            continue
-        t = -Ef_dom[ci] / den
+        t = -Ef_dom[ci] / (Ef_dom[ci + 1] - Ef_dom[ci])    # never 0 / 0: one of the two is positive, the other is not
         out.append((x[ci] + t * (x[ci + 1] - x[ci]), table.iloc[dom[ci]], not pos[ci]))
     return out
 

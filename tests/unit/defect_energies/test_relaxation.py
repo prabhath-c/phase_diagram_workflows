@@ -45,6 +45,10 @@ class TestNaming:
         with pytest.raises(ValueError, match="structure"):
             _as_named_structures(pd.DataFrame({"atoms": [bulk("Al")]}))
 
+    def test_dataframe_without_the_name_column_raises(self):
+        with pytest.raises(ValueError, match="'label' column to take the names from"):
+            _as_named_structures(pd.DataFrame({"structure": [bulk("Al")]}), name_col="label")
+
     def test_name_with_path_separator_raises(self):
         with pytest.raises(ValueError, match="folder name"):
             _as_named_structures({"a/b": bulk("Al")})
@@ -71,6 +75,10 @@ class TestLoadRelaxedStructures:
         assert load_relaxed_structures(str(tmp_path / "nothing")).empty
 
 
+class SlurmClusterExecutor:
+    """Named like the real one, so that it counts as an executor that runs on by itself."""
+
+
 class TestRelaxStructures:
     def test_finished_structures_are_not_run_again(self, tmp_path, monkeypatch):
         _write_result(tmp_path / "a", "a", bulk("Al"), -3.0)
@@ -92,6 +100,17 @@ class TestRelaxStructures:
         assert captured["inner_resource_dict"] == {"cores": 1, "threads_per_core": 3}
         assert captured["outer_resource_dict"] == {"queue": "q"} and captured["cache_directory"] == "c"
         assert list(table["status"]) == ["queued", "queued"]   # submitted, nothing started
+
+    def test_follow_waits_for_the_submitted_structures_only(self, tmp_path, monkeypatch):
+        _write_result(tmp_path / "a", "a", bulk("Al"), -3.0)
+        followed = {}
+        monkeypatch.setattr(relaxation, "run_nested_batch", lambda **kw: None)
+        monkeypatch.setattr(relaxation, "follow_jobs", lambda folder, **kw: followed.update(kw, folder=folder))
+        relax_structures(
+            {"a": bulk("Al"), "b": bulk("Al")}, pd.DataFrame(), str(tmp_path),
+            executor_spec=ExecutorSpec(SlurmClusterExecutor), follow=True, follow_interval=7,
+        )
+        assert followed == {"folder": str(tmp_path), "names": ["b"], "interval": 7}
 
     def test_cores_and_oversubscribe_reach_the_task(self, tmp_path, monkeypatch):
         captured = {}

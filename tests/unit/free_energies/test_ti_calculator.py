@@ -10,6 +10,7 @@ coverage of gather_calphy_results_detailed.
 
 import os
 import tempfile
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pandas as pd
@@ -502,3 +503,92 @@ class TestGatherCompositionScalingResults:
         ).iloc[0]
 
         assert row["dissipation"] == pytest.approx(1e-5)
+
+
+class TestRunCalphy:
+    """Which calphy class and routine a calculation goes to; calphy itself is replaced."""
+
+    @staticmethod
+    def _input(folder, mode="fe", reference_phase="liquid"):
+        return SimpleNamespace(lattice=str(folder / "input_structure.data"), mode=mode, reference_phase=reference_phase)
+
+    def test_a_liquid_goes_to_calphys_liquid_class(self, tmp_path):
+        from phase_diagram_workflows.free_energies.ti_calculator import _run_calphy
+
+        calculation = self._input(tmp_path)
+        with patch("calphy.Liquid") as liquid, patch("calphy.Solid") as solid, patch("calphy.routines.routine_fe") as routine:
+            _run_calphy(calculation)
+        liquid.assert_called_once_with(calculation=calculation, simfolder=str(tmp_path))
+        routine.assert_called_once_with(liquid.return_value)
+        solid.assert_not_called()
+
+    def test_an_unknown_mode_is_refused(self, tmp_path):
+        from phase_diagram_workflows.free_energies.ti_calculator import _run_calphy
+
+        with patch("calphy.Liquid"), pytest.raises(ValueError, match="Invalid mode: melting_temperature"):
+            _run_calphy(self._input(tmp_path, mode="melting_temperature"))
+
+    def test_an_error_inside_calphy_is_named(self, tmp_path):
+        from phase_diagram_workflows.free_energies.ti_calculator import _run_calphy
+
+        with patch("calphy.Liquid", side_effect=OSError("no lmp")), pytest.raises(RuntimeError, match="OSError: no lmp"):
+            _run_calphy(self._input(tmp_path))
+
+
+class TestCalcFreeEnergyFolder:
+    potential = pd.DataFrame({"Species": [["Al"]], "Config": [["pair_style eam", "pair_coeff * * Al.eam"]]})
+    parameters = {"mode": "fe", "temperature": 300, "reference_phase": "solid"}
+    module = "phase_diagram_workflows.free_energies.ti_calculator."
+
+    def test_without_a_folder_the_current_one_is_used(self, tmp_path, monkeypatch):
+        from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+
+        monkeypatch.chdir(tmp_path)
+        with patch(self.module + "_run_calphy"), patch(self.module + "_build_calphy_config") as build, \
+                patch(self.module + "gather_calphy_results_detailed") as gather:
+            calc_free_energy_with_calphy(bulk("Al"), self.potential, self.parameters, None)
+        assert build.call_args.kwargs["working_directory"] == str(tmp_path)
+        gather.assert_called_once_with(str(tmp_path))
+
+    def test_a_missing_folder_is_created(self, tmp_path):
+        from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+
+        with patch(self.module + "_run_calphy"), patch(self.module + "_build_calphy_config"), \
+                patch(self.module + "gather_calphy_results_detailed"):
+            calc_free_energy_with_calphy(bulk("Al"), self.potential, self.parameters, str(tmp_path / "a" / "b"))
+        assert (tmp_path / "a" / "b").is_dir()
+
+    def test_an_error_of_calphy_arrives_unchanged(self, tmp_path):
+        from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+
+        error = RuntimeError("Calphy execution failed")
+        with patch(self.module + "_run_calphy", side_effect=error), patch(self.module + "_build_calphy_config"), \
+                pytest.raises(RuntimeError) as raised:
+            calc_free_energy_with_calphy(bulk("Al"), self.potential, self.parameters, str(tmp_path))
+        assert raised.value is error
+
+    def test_a_folder_that_cannot_be_created(self, tmp_path):
+        from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
+
+        (tmp_path / "file").write_text("")
+        with pytest.raises(RuntimeError, match="workflow failed: NotADirectoryError"):
+            calc_free_energy_with_calphy(bulk("Al"), self.potential, self.parameters, str(tmp_path / "file" / "run"))
+
+
+def test_gather_calphy_results_runs_calphys_own_function_in_the_folder(tmp_path):
+    from phase_diagram_workflows.free_energies.ti_calculator import gather_calphy_results
+
+    seen = []
+    with patch("calphy.postprocessing.gather_results", side_effect=lambda path: seen.append((path, os.getcwd())) or "table"):
+        assert gather_calphy_results(str(tmp_path)) == "table"
+    assert seen == [(".", str(tmp_path))]
+
+
+def test_lammps_library_sessions_run_on_localhost_unless_told_otherwise():
+    from phase_diagram_workflows.free_energies import ti_calculator
+
+    with patch.object(ti_calculator, "_original_lammps_library_init") as original:
+        ti_calculator._lammps_library_init_with_localhost_default("session", cores=2)
+        ti_calculator._lammps_library_init_with_localhost_default("session", hostname_localhost=False)
+    assert [call.kwargs["hostname_localhost"] for call in original.call_args_list] == [True, False]
+    assert original.call_args_list[0].kwargs["cores"] == 2
