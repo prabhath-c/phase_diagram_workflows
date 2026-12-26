@@ -192,6 +192,10 @@ def gather_calphy_results_detailed(working_directory: str) -> pd.DataFrame:
         - backward_energy_diff: list of arrays, one per iteration (ts only)
         - forward_lambda: list of arrays, one per iteration (ts only)
         - backward_lambda: list of arrays, one per iteration (ts only)
+        - ts_dissipation: eV/atom, the largest error that the irreversibility of the sweep puts on the free energy at
+          any temperature, ``max |W_forward - W_backward| / (2 lambda)`` (ts only; NaN until the job has finished).
+          This is the quantity a bracket is judged by, see ``ts_convergence.base.bracket_criterion``
+        - ts_dissipation_high: whether it exceeds calphy's ``tolerance.dissipation`` (ts only)
         - dissipation: eV/atom, scalar (fe, composition_scaling): half the sum of the forward and backward work; about
           zero when the switching is reversible, large when the phase melts or changes along the way
 
@@ -284,6 +288,11 @@ def gather_calphy_results_detailed(working_directory: str) -> pd.DataFrame:
         data["backward_energy_diff"] = b_ediffs if b_ediffs else None
         data["forward_lambda"] = f_lambdas if f_lambdas else None
         data["backward_lambda"] = b_lambdas if b_lambdas else None
+        # calphy's maximum hysteresis along the sweep; it writes it after the sweep, so it is NaN while the job runs
+        sweep = rep["results"] if rep else {}
+        dissipation = sweep.get("ts_dissipation")
+        data["ts_dissipation"] = float(dissipation) if dissipation is not None else np.nan
+        data["ts_dissipation_high"] = bool(sweep.get("ts_dissipation_high", False))
 
     elif mode == "composition_scaling":
         # the job gives only the free-energy difference from the reference composition: no absolute free energy,

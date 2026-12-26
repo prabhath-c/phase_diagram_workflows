@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -32,6 +32,38 @@ def ts_overlap_criterion(
         Absolute mismatch, in the same units as the energy difference arrays.
     """
     return abs(backward_energy_diff[-1] - forward_energy_diff[0])
+
+
+def bracket_criterion(result_row: Any) -> Optional[float]:
+    """The number a bracket is judged by: calphy's ``ts_dissipation`` of the finished sweep, in eV/atom.
+
+    calphy integrates the work of the forward and of the backward leg of the reversible-scaling sweep from the
+    low-temperature end, ``W_f(lambda)`` and ``W_b(lambda)``, takes the free energy from their mean, and reports
+    ``max over lambda of |W_f - W_b| / (2 lambda)``: the largest error that the irreversibility of the path puts on
+    the free energy at any temperature. It is 0 for a reversible path and grows when the crystal changes along the
+    way. calphy converts it to a temperature as ``value / (1.2 k_B)``, about 10 K per meV/atom at a melting point,
+    and flags a sweep above ``tolerance.dissipation`` (default 1 meV/atom).
+
+    It replaces the closure ``ts_overlap_criterion`` (the mismatch of the two 300 K ends), which cannot see a loop
+    that opens near the top temperature and closes again on cooling.
+
+    Parameters
+    ----------
+    result_row : Series or dict
+        One row of ``gather_calphy_results_detailed`` (a ts calculation).
+
+    Returns
+    -------
+    Optional[float]
+        The dissipation, or ``None`` if the row has none (sweep still running, or an older calphy that does not write it).
+    """
+    try:
+        value = result_row.get("ts_dissipation")
+    except AttributeError:
+        return None
+    if value is None or not np.isfinite(value):
+        return None
+    return float(value)
 
 
 def check_ts_overlap(
@@ -267,7 +299,7 @@ def decide_next_bracket(
         The `(t_low, t_high)` bracket this decision is about (typically
         from `resolve_current_bracket`).
     criterion : Optional[float]
-        The bracket's TI overlap criterion (see `ts_overlap_criterion`), or
+        The bracket's criterion (see `bracket_criterion`), or
         `None` if it hasn't been computed yet (not yet submitted, or still
         running).
     tolerance : float

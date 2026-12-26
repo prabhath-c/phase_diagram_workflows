@@ -54,6 +54,7 @@ class Calphy:
                 "status": True,
                 "forward_energy_diff": [np.array([0.0, 0.0])],
                 "backward_energy_diff": [np.array([0.0, criterion])],
+                "ts_dissipation": criterion,
             }]
         )
 
