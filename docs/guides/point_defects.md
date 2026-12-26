@@ -76,8 +76,6 @@ need larger cells.
 ## 4. Formation energies
 
 ```python
-import os
-
 from phase_diagram_workflows.defect_energies import calculate_formation_energies, save_defect_results
 
 common = dict(
@@ -92,8 +90,6 @@ interstitials = calculate_formation_energies(
     orbits=interstitial, kind="interstitial", working_directory="defects/interstitial", **common)
 
 # these folder and file names are the ones the phase diagram looks for
-for folder in ("Vacancy", "Substitutional", "Interstitial"):
-    os.makedirs(f"Al_fcc/{folder}", exist_ok=True)
 save_defect_results(vacancies, "Al_fcc/Vacancy", "vacancy")
 save_defect_results(substitutions, "Al_fcc/Substitutional", "substitutional")
 save_defect_results(interstitials, "Al_fcc/Interstitial", "interstitial")

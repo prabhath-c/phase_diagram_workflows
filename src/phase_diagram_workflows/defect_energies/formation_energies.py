@@ -191,10 +191,11 @@ def save_defect_results(records: Sequence[Dict[str, Any]], output_directory: str
     """Write ``<name>_results.zip`` (one ``<defect_label>.pkl`` per record, as the earlier results) and
     ``<name>_results.csv`` (the numbers at a glance, without the structures) into `output_directory`.
 
-    An existing zip or csv of that name is overwritten. Returns their paths.
+    The folder is created if missing. An existing zip or csv of that name is overwritten. Returns their paths.
     """
     if not records:
         raise ValueError("no records to save.")
+    os.makedirs(output_directory, exist_ok=True)
     zip_path = os.path.join(output_directory, f"{name}_results.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for record in records:
