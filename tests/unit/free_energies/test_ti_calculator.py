@@ -141,29 +141,20 @@ class TestInputValidationErrors:
                 )
 
 class TestExecutorIntegration:
-    """Tests for executor-based workflow with metadata and LAMMPS library"""
+    """Tests for the metadata argument"""
 
     @patch('phase_diagram_workflows.free_energies.ti_calculator._run_calphy')
     @patch('phase_diagram_workflows.free_energies.ti_calculator.gather_calphy_results_detailed')
     @patch('phase_diagram_workflows.free_energies.ti_calculator._build_calphy_config')
-    def test_executor_workflow_with_metadata_and_lammps(
+    def test_metadata_is_accepted(
         self, mock_build_config, mock_gather, mock_run_calphy
     ):
-        """Test executor-based workflow with metadata and LAMMPS library"""
         from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
-        import executorlib
-        import pylammpsmpi
-        SingleNodeExecutor = executorlib.SingleNodeExecutor
-        LammpsLibrary = pylammpsmpi.LammpsLibrary
 
         # Setup mocks
         mock_calculation = Mock()
         mock_build_config.return_value = mock_calculation
         mock_gather.return_value = pd.DataFrame({'energy': [1.0]})
-
-        # Setup executor and LAMMPS library (mocked)
-        mock_executor = Mock(spec=SingleNodeExecutor)
-        mock_lmp = Mock(spec=LammpsLibrary)
 
         # Setup inputs with metadata (same as notebook executor example)
         structure = bulk('Al', cubic=True)
@@ -184,13 +175,11 @@ class TestExecutorIntegration:
         }
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            # Call with executor, LAMMPS library, and metadata
             result_calc, result_df = calc_free_energy_with_calphy(
                 input_structure=structure,
                 potential_df=potential_df,
                 calphy_parameters=params,
                 working_directory=tmpdir,
-                lmp=mock_lmp,
                 metadata_dict=metadata_dict,
                 user_dict={}
             )
@@ -232,49 +221,6 @@ class TestExecutorIntegration:
                 calphy_parameters=params,
                 working_directory=tmpdir,
                 metadata_dict={},  # Empty metadata should be allowed
-                user_dict={}
-            )
-
-            assert result_calc == mock_calculation
-            assert isinstance(result_df, pd.DataFrame)
-
-    @patch('phase_diagram_workflows.free_energies.ti_calculator._run_calphy')
-    @patch('phase_diagram_workflows.free_energies.ti_calculator.gather_calphy_results_detailed')
-    @patch('phase_diagram_workflows.free_energies.ti_calculator._build_calphy_config')
-    def test_lammps_library_integration(self, mock_build_config, mock_gather, mock_run_calphy):
-        """Test that LAMMPS library parameter is handled correctly"""
-        from phase_diagram_workflows.free_energies.ti_calculator import calc_free_energy_with_calphy
-        import pylammpsmpi
-        LammpsLibrary = pylammpsmpi.LammpsLibrary
-
-        # Setup mocks
-        mock_calculation = Mock()
-        mock_build_config.return_value = mock_calculation
-        mock_gather.return_value = pd.DataFrame({'energy': [1.0]})
-
-        # Setup LAMMPS library mock
-        mock_lmp = Mock(spec=LammpsLibrary)
-
-        # Test with LAMMPS library
-        structure = bulk('Al', cubic=True)
-        potential_df = pd.DataFrame({
-            'Species': [['Al']],
-            'Config': [['pair_style eam', 'pair_coeff * * Al.eam']]
-        })
-        params = {
-            'mode': 'fe',
-            'temperature': 300,
-            'reference_phase': 'solid'
-        }
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            # Test with LAMMPS library
-            result_calc, result_df = calc_free_energy_with_calphy(
-                input_structure=structure,
-                potential_df=potential_df,
-                calphy_parameters=params,
-                working_directory=tmpdir,
-                lmp=mock_lmp,
                 user_dict={}
             )
 
@@ -366,19 +312,15 @@ class TestRunCalphyDispatch:
             mock_alchemy.assert_called_once_with(calculation=input_class, simfolder=tmpdir)
             mock_liquid.assert_not_called()
 
-    @patch('calphy.Alchemy')
-    def test_composition_scaling_refuses_an_external_lmp(self, mock_alchemy):
-        """calphy >= 2.0 does not take an lmp; say so instead of ignoring it."""
+    @pytest.mark.parametrize('mode, reference_phase', [('fe', 'solid'), ('ts', 'liquid'), ('composition_scaling', 'solid')])
+    def test_an_external_lmp_is_refused(self, mode, reference_phase, tmp_path):
+        """calphy >= 2.0 does not take an lmp; say so before anything is run or written."""
         from phase_diagram_workflows.free_energies.ti_calculator import _run_calphy
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            lattice_path = os.path.join(tmpdir, 'input_structure.data')
-            input_class = self._make_input_class('composition_scaling', 'solid', lattice_path)
-
-            with pytest.raises(ValueError, match="lmp is not supported"):
-                _run_calphy(input_class=input_class, lmp=Mock(name='lmp'))
-
-            mock_alchemy.assert_not_called()
+        input_class = self._make_input_class(mode, reference_phase, str(tmp_path / 'run' / 'input_structure.data'))
+        with pytest.raises(ValueError, match="lmp is not supported"):
+            _run_calphy(input_class=input_class, lmp=Mock(name='lmp'))
+        assert not (tmp_path / 'run').exists()
 
     @patch('calphy.Alchemy')
     def test_composition_scaling_rejects_an_invalid_reference_phase(self, mock_alchemy):
