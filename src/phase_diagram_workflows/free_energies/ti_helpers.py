@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from typing import Dict, Any, Tuple, Optional
+from typing import TYPE_CHECKING, Dict, Any, Optional
 
 from ase.data import chemical_symbols, atomic_masses
 from ase.atoms import Atoms
@@ -11,6 +11,9 @@ from contextlib import contextmanager
 import pandas as pd
 from pydantic import ValidationError
 from lammpsparser import write_lammps_structure
+
+if TYPE_CHECKING:    # for the annotations only; calphy itself is imported where it is used
+    from calphy import Calculation
 
 def _validate_input_structure(structure: Atoms) -> None:
     """Validate that input structure is not empty.

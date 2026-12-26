@@ -7,7 +7,6 @@ import pytest
 
 from phase_diagram_workflows.defect_energies import jobs
 from phase_diagram_workflows.defect_energies.jobs import (
-    ERROR_FILE,
     STARTED_FILE,
     follow_jobs,
     job_state,

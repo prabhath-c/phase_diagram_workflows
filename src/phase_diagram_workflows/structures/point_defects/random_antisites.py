@@ -75,8 +75,6 @@ def generate_random_binary_structures(
         symbols_orig = np.array(atoms.get_chemical_symbols(), dtype=object)
 
         n_curr_mix = np.count_nonzero(symbols_orig == mixing_element)
-        curr_conc = n_curr_mix/len(symbols_orig)
-        # print(f'Current concentration of the mixing element {mixing_element} is {curr_conc}')
         n_target_mix = int(round(target_conc * n_sites))
         delta_n = n_target_mix - n_curr_mix
 

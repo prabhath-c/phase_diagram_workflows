@@ -60,6 +60,16 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/phase_diagram_workflows"]
 
+[tool.ruff]
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+# only rules that find mistakes: syntax errors (E9), and unused or undefined names (F). No style rules.
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]    # imported there to be available from the package
+
 [tool.coverage.run]
 source = ["src/phase_diagram_workflows"]
 branch = true
