@@ -2,7 +2,7 @@
 
 🔬 **Advanced workflows for phase diagram calculations using Calphy and LAMMPS**
 
-[![Python](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-BSD%203--Clause-blue)](LICENSE)
 [![Calphy](https://img.shields.io/badge/built_with-calphy-orange)](https://github.com/ICAMS/calphy)
 
@@ -18,21 +18,26 @@ The package offers both traditional serial execution and advanced parallel execu
 ## 🚀 **Features**
 
 ### **Core Functionality**
-- ✅ **Free Energy Calculations**: Thermodynamic-integration (TI) free-energy calculations via Calphy, with automatic temperature-scaling bracket convergence (`free_energies`)
-- 🧬 **Point Defects**: Vacancy/substitution/interstitial structure creation, interstitial site discovery, and formation-energy bookkeeping (`structures.point_defects`)
-- 📈 **Phase Diagrams**: Composition-energy convex hull construction, with DFT overlay support (`phase_diagram`)
+- ✅ **Free Energy Calculations**: Thermodynamic-integration (TI) free energies with Calphy (`fe`, `ts` and `composition_scaling` modes), with automatic convergence of the temperature-scaling bracket (`free_energies`)
+- 🧬 **Point-Defect Structures**: Vacancies, substitutions and interstitials, interstitial site discovery and symmetry-unique sublattices (`structures.point_defects`)
+- ⚛️ **Defect Energies**: Relaxation, supercell-size convergence and formation energies of point defects (`defect_energies`)
+- 📈 **Phase Diagrams**: Composition-energy convex hulls with DFT overlay, point-defect diagrams, and temperature-composition phase diagrams with point defects through [landau](https://github.com/eisenforschung/landau) (`phase_diagram`)
 - 🌐 **Materials Project Integration**: Structure queries against the Materials Project database (`structures.materials_project`)
-- 🔗 **Workflows**: Multi-step pipelines chaining the building blocks above into end-to-end calculations, runnable step-by-step or all at once (`workflows`)
-- 🚀 **Executor Support**: Parallel execution via executorlib for HPC environments
+- 🚀 **Executor Support**: The same calls run in the notebook, on one node or as SLURM jobs, via executorlib
 
 ## 📦 **Installation**
 
-### **From Source**
+Python 3.12 or newer is required. LAMMPS (`lammps`) and the library of interatomic potentials (`iprpy-data`) are best installed with conda, so start from the conda environment of this repository:
+
 ```bash
 git clone https://github.com/prabhath-c/phase_diagram_workflows.git
 cd phase_diagram_workflows
-pip install -e .
+conda env create -n phase_diagrams -f .ci_support/environment.yml
+conda activate phase_diagrams
+pip install -e ".[executor,atomistics,materials_project,plotting,point_defects]"
 ```
+
+The names in brackets are the optional extras listed below; leave out what you do not need.
 
 ## 🛠️ **Dependencies**
 
@@ -43,9 +48,11 @@ pip install -e .
 - `lammpsparser` - LAMMPS structure and output parsing utilities
 - `ruamel.yaml` - YAML configuration support
 - `pydantic` - Data validation and settings management
+- `scipy` - Interstitial site discovery and convex hulls
+- `landau` - Phase diagrams from free energies
 
 ### **Optional Dependencies**
-- `executorlib`, `pylammpsmpi` - Parallel execution framework (`executor` extra)
+- `executorlib`, `pylammpsmpi` - Parallel execution, and LAMMPS as a library (`executor` extra)
 - `atomistics[lammps]` - LAMMPS-based calculators (`atomistics` extra)
 - `mp-api`, `pymatgen` - Materials Project queries (`materials_project` extra)
 - `plotly`, `seaborn`, `matplotlib` - Plotting (`plotting` extra)
@@ -54,29 +61,27 @@ pip install -e .
 
 ## 📂 **Project Structure**
 
-The package separates the actual work -- single-purpose building-block
-functions -- from workflows -- multi-step pipelines that chain those
-functions together:
-
 ```
 phase_diagram_workflows/
 ├── src/
 │   └── phase_diagram_workflows/
-│       ├── free_energies/        # TI free-energy calculations (Calphy)
-│       │   ├── ti_calculator.py      # Run a TI calculation, gather results
-│       │   ├── ti_helpers.py         # Structure/composition validation, LAMMPS I/O
-│       │   └── ts_convergence/       # Temperature-scaling bracket refinement
-│       ├── phase_diagram/        # Phase diagram construction
-│       │   ├── convex_hull.py        # Composition-energy convex hull, DFT overlay
-│       │   └── defect_diagram.py
 │       ├── structures/           # Structure generation and management
 │       │   ├── materials_project.py  # Materials Project structure queries
-│       │   └── point_defects/        # Vacancy/substitution/interstitial creation,
-│       │                             # interstitial site discovery, formation-energy
-│       │                             # bookkeeping
-│       ├── workflows/            # Multi-step pipelines built on the modules above
-│       │                         # (e.g. TI convergence -> formation-energy calculation)
-│       └── utils/                # Shared helpers (nested batch execution, ...)
+│       │   └── point_defects/        # Defect creation, site and sublattice discovery,
+│       │                             # formation-energy bookkeeping
+│       ├── free_energies/        # TI free-energy calculations (Calphy)
+│       │   ├── ti_calculator.py      # Run a TI calculation, gather results
+│       │   ├── ti_helpers.py         # Input validation, LAMMPS and calphy input
+│       │   ├── pyiron_calphy_defaults.py  # The calphy parameters pyiron_atomistics uses
+│       │   ├── plotting.py           # Composition-scaling plots
+│       │   └── ts_convergence/       # Temperature-scaling bracket convergence
+│       ├── defect_energies/      # Relaxation, size convergence, formation energies
+│       ├── phase_diagram/        # Phase diagram construction
+│       │   ├── convex_hull.py        # Composition-energy convex hull, DFT overlay
+│       │   ├── defect_diagram.py     # Defect energies and concentrations of one phase
+│       │   └── point_defect_phase_diagram.py  # Phase diagram with point defects (landau)
+│       ├── workflows/            # Placeholder for multi-step pipelines (empty so far)
+│       └── utils/                # Executor recipe, nested batch execution, paths
 ├── notebooks/                    # Example notebooks
 ├── tests/                        # Unit + integration tests (mirrors src/ layout)
 ├── pyproject.toml                # Project configuration
@@ -90,7 +95,7 @@ Check out the example notebooks in the `notebooks/` directory:
 - **[Al_free_energy_executor_demo.ipynb](notebooks/Al_free_energy_executor_demo.ipynb)** - Demonstrates executor integration
 - **[Al_composition_scaling_demo.ipynb](notebooks/Al_composition_scaling_demo.ipynb)** - Composition scaling: free-energy difference to a starting composition, with the forward/backward plot
 - **[Al_point_defects_demo.ipynb](notebooks/Al_point_defects_demo.ipynb)** - Point-defect structure creation and formation energies
-- **[ts_convergence_single_demo.ipynb](notebooks/ts_convergence_single_demo.ipynb)** - Temperature-scaling bracket convergence
+- **[ts_convergence/](notebooks/ts_convergence/README.md)** - Temperature-scaling bracket convergence: four notebooks, one per driver
 - **[ConvexHull_MaterialsProject.ipynb](notebooks/ConvexHull_MaterialsProject.ipynb)** - Convex hull construction with Materials Project data
 
 ## 🤝 **Contributing**
