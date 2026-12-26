@@ -54,7 +54,6 @@ class TestCalcFreeEnergyWithCalphydIntegration:
                 potential_df=potential_df,
                 calphy_parameters=params,
                 working_directory=tmpdir,
-                user_dict={}
             )
             
             # Verify correct calls were made
@@ -93,7 +92,6 @@ class TestInputValidationErrors:
                     potential_df=potential_df,
                     calphy_parameters=params,
                     working_directory=tmpdir,
-                    user_dict={}
                 )
 
     @patch('phase_diagram_workflows.free_energies.ti_calculator._build_calphy_config')
@@ -116,7 +114,6 @@ class TestInputValidationErrors:
                     potential_df=potential_df,
                     calphy_parameters=params,
                     working_directory=tmpdir,
-                    user_dict={}
                 )
 
     @patch('phase_diagram_workflows.free_energies.ti_calculator._build_calphy_config')
@@ -138,7 +135,6 @@ class TestInputValidationErrors:
                     potential_df=potential_df,
                     calphy_parameters=params,
                     working_directory=tmpdir,
-                    user_dict={}
                 )
 
 class TestExecutorIntegration:
@@ -182,7 +178,6 @@ class TestExecutorIntegration:
                 calphy_parameters=params,
                 working_directory=tmpdir,
                 metadata_dict=metadata_dict,
-                user_dict={}
             )
 
             # Verify results
@@ -222,7 +217,6 @@ class TestExecutorIntegration:
                 calphy_parameters=params,
                 working_directory=tmpdir,
                 metadata_dict={},  # Empty metadata should be allowed
-                user_dict={}
             )
 
             assert result_calc == mock_calculation
