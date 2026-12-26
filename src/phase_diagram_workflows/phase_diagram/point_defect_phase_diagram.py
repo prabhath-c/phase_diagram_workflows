@@ -40,12 +40,12 @@ REQUIRED_RECORD_KEYS = ("defect_label", "defect_type", "sublattice_ref", "sublat
 # ----------------------------------------------------------------------------------------------------------------------
 
 
-def load_line_phase(pickle_path: str, name: str, solute: str = "Mg", n_points: int = 200):
+def load_line_phase(pickle_path: str, name: str, solute: str = "Mg", interpolator=None):
     """The landau ``TemperatureDependentLinePhase`` of one free-energy pickle: free energy per atom against temperature at the
-    pickle's composition.
+    pickle's composition, fitted to every point of the pickle.
 
-    The raw free energy has one point per ~0.005 K; `n_points` of them, evenly spaced and including both ends, are kept.
-    The concentration is the fraction of `solute` in ``DataFrame.attrs["composition"]``.
+    The concentration is the fraction of `solute` in ``DataFrame.attrs["composition"]``. `interpolator` is the landau interpolator of
+    F(T) (for instance ``SGTE(5)``); ``None`` keeps landau's default.
 
     Raises
     ------
@@ -62,13 +62,13 @@ def load_line_phase(pickle_path: str, name: str, solute: str = "Mg", n_points: i
     composition = table.attrs.get("composition")
     if not composition or solute not in composition:
         raise ValueError(f"{pickle_path} has no composition for {solute!r} in its attrs; got {composition!r}.")
-    keep = np.unique(np.linspace(0, len(table) - 1, n_points).round().astype(int))
-    kept = table.iloc[keep]
+    options = {} if interpolator is None else {"interpolator": interpolator}
     return TemperatureDependentLinePhase(
         name=name,
         fixed_concentration=float(composition[solute]),
-        temperatures=kept["temperature"].to_numpy(),
-        free_energies=kept["free_energy"].to_numpy(),
+        temperatures=table["temperature"].to_numpy(),
+        free_energies=table["free_energy"].to_numpy(),
+        **options,
     )
 
 
@@ -151,7 +151,7 @@ def add_point_defects(host, defects_folder: str, name: str, solute: str = "Mg"):
     return PointDefectedPhase(name=name, line_phase=host, sublattices=sublattices_from_records(records, solute))
 
 
-def build_defected_phase(host_pickle: str, defects_folder: str, name: str, solute: str = "Mg", n_points: int = 200):
+def build_defected_phase(host_pickle: str, defects_folder: str, name: str, solute: str = "Mg", interpolator=None):
     """A stoichiometric phase with its point defects: ``add_point_defects`` on the line phase of `host_pickle`
     (``load_line_phase``).
 
@@ -160,7 +160,7 @@ def build_defected_phase(host_pickle: str, defects_folder: str, name: str, solut
     FileNotFoundError
         If the host pickle or the defect results do not exist.
     """
-    host = load_line_phase(host_pickle, name, solute, n_points)
+    host = load_line_phase(host_pickle, name, solute, interpolator)
     return add_point_defects(host, defects_folder, name, solute)
 
 
@@ -169,7 +169,7 @@ def build_defected_phase(host_pickle: str, defects_folder: str, name: str, solut
 # ----------------------------------------------------------------------------------------------------------------------
 
 
-def build_interpolated_phase(pickles: Sequence[str], name: str, solute: str = "Mg", n_points: int = 200):
+def build_interpolated_phase(pickles: Sequence[str], name: str, solute: str = "Mg", interpolator=None):
     """A phase known at several compositions (the liquid): one line phase per pickle (``load_line_phase``, each pickle is one
     composition), interpolated in composition by landau's ``SlowInterpolatingPhase``. It has no point defects.
 
@@ -184,7 +184,7 @@ def build_interpolated_phase(pickles: Sequence[str], name: str, solute: str = "M
 
     if not len(pickles):
         raise ValueError(f"{name}: no pickles.")
-    lines = [load_line_phase(path, f"{name}_x{pd.read_pickle(path).attrs['composition'][solute]:.4f}", solute, n_points) for path in pickles]
+    lines = [load_line_phase(path, f"{name}_x{pd.read_pickle(path).attrs['composition'][solute]:.4f}", solute, interpolator) for path in pickles]
     concentrations = [line.fixed_concentration for line in lines]
     if len(set(concentrations)) != len(concentrations):
         raise ValueError(f"{name}: two pickles have the same composition: {sorted(concentrations)}.")

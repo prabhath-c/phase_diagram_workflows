@@ -59,12 +59,30 @@ def inputs(tmp_path):
     return hosts, str(tmp_path / "defects")
 
 
-def test_load_line_phase_takes_concentration_from_attrs_and_thins(inputs):
+def test_load_line_phase_takes_concentration_from_attrs_and_keeps_every_point(inputs):
     hosts, _ = inputs
-    phase = load_line_phase(hosts["HCP"], "HCP", n_points=50)
+    phase = load_line_phase(hosts["HCP"], "HCP")
     assert phase.fixed_concentration == 1.0
-    assert len(phase.temperatures) == 50
+    assert len(phase.temperatures) == 1000
     assert phase.temperatures[0] == 300.0 and phase.temperatures[-1] == 700.0
+
+
+def test_load_line_phase_passes_the_interpolator_on(inputs):
+    from landau.interpolate import SGTE
+
+    hosts, _ = inputs
+    assert load_line_phase(hosts["HCP"], "HCP", interpolator=SGTE(5)).interpolator.nparam == 5
+    assert load_line_phase(hosts["HCP"], "HCP").interpolator.nparam == 3       # None keeps landau's default
+
+
+def test_the_build_functions_pass_the_interpolator_on(inputs, tmp_path):
+    from landau.interpolate import SGTE
+
+    hosts, defects = inputs
+    phase = build_defected_phase(hosts["FCC"], f"{defects}/FCC", "fcc", interpolator=SGTE(5))
+    assert phase.line_phase.interpolator.nparam == 5
+    liquid = build_interpolated_phase(_liquid_pickles(tmp_path, [0.0, 0.5, 1.0]), "Liquid", interpolator=SGTE(5))
+    assert [line.interpolator.nparam for line in liquid.phases] == [5, 5, 5]
 
 
 def test_load_line_phase_without_composition_raises(tmp_path):
@@ -118,7 +136,7 @@ def test_compute_phase_diagram_reads_cache(tmp_path):
 
 def test_compute_phase_diagram_runs_and_caches(inputs, tmp_path):
     hosts, defects = inputs
-    phases = [build_defected_phase(hosts[p], f"{defects}/{p}", p, n_points=20) for p in hosts]
+    phases = [build_defected_phase(hosts[p], f"{defects}/{p}", p) for p in hosts]
     cache = str(tmp_path / "df.pkl")
     table = compute_phase_diagram(phases, np.linspace(300, 700, 3), cache, n_mu=20)
     assert set(table["phase"]) <= {"FCC", "HCP"} and len(table) > 0
@@ -132,7 +150,7 @@ def test_temperature_range_of_one_and_of_several(inputs, tmp_path):
 
 def test_build_defected_phase_has_host_and_sublattices(inputs):
     hosts, defects = inputs
-    phase = build_defected_phase(hosts["FCC"], f"{defects}/FCC", "fcc", n_points=30)
+    phase = build_defected_phase(hosts["FCC"], f"{defects}/FCC", "fcc")
     assert phase.name == "fcc" and phase.line_phase.fixed_concentration == 0.0
     assert sorted(s.name for s in phase.sublattices) == ["Al_4a", "int_4b", "int_8c"]
 
@@ -157,8 +175,8 @@ def test_check_records_lists_every_incomplete_record():
 
 def test_phase_diagram_with_interpolated_phase(inputs, tmp_path):
     hosts, defects = inputs
-    phases = [build_defected_phase(hosts[p], f"{defects}/{p}", p, n_points=20) for p in hosts]
-    liquid = build_interpolated_phase(_liquid_pickles(tmp_path, [1.0, 0.0, 0.5, 0.25, 0.75]), "Liquid", n_points=20)
+    phases = [build_defected_phase(hosts[p], f"{defects}/{p}", p) for p in hosts]
+    liquid = build_interpolated_phase(_liquid_pickles(tmp_path, [1.0, 0.0, 0.5, 0.25, 0.75]), "Liquid")
     assert [line.fixed_concentration for line in liquid.phases] == [0.0, 0.25, 0.5, 0.75, 1.0]
     table = compute_phase_diagram([*phases, liquid], np.linspace(700, 900, 2), str(tmp_path / "df.pkl"), n_mu=20)
     assert "Liquid" in set(table["phase"])
@@ -179,7 +197,7 @@ class _RecordingExecutor:
 
 def test_compute_phase_diagram_submits_once_and_then_reads(inputs, tmp_path):
     hosts, defects = inputs
-    phases = [build_defected_phase(hosts[p], f"{defects}/{p}", p, n_points=20) for p in hosts]
+    phases = [build_defected_phase(hosts[p], f"{defects}/{p}", p) for p in hosts]
     cache = str(tmp_path / "out" / "df.pkl")
     spec = ExecutorSpec(_RecordingExecutor)
     _RecordingExecutor.calls.clear()
@@ -194,7 +212,7 @@ def test_compute_phase_diagram_submits_once_and_then_reads(inputs, tmp_path):
 
 def test_compute_phase_diagram_does_not_resubmit_while_pending(inputs, tmp_path):
     hosts, defects = inputs
-    phases = [build_defected_phase(hosts["FCC"], f"{defects}/FCC", "FCC", n_points=20)]
+    phases = [build_defected_phase(hosts["FCC"], f"{defects}/FCC", "FCC")]
     cache = str(tmp_path / "df.pkl")
     open(cache + SUBMITTED_SUFFIX, "w").close()                       # a job was submitted and has not finished
     _RecordingExecutor.calls.clear()
