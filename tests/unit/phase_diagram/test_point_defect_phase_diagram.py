@@ -228,3 +228,21 @@ def test_add_point_defects_on_a_host_from_any_source(inputs):
     phase = add_point_defects(host, f"{defects}/FCC", "fcc")
     assert phase.line_phase is host and phase.name == "fcc"
     assert sorted(s.name for s in phase.sublattices) == ["Al_4a", "int_4b", "int_8c"]
+
+
+class _FailsToStart:
+    def __init__(self):
+        raise RuntimeError("no scheduler here")
+
+
+class _RefusesTheJob(_RecordingExecutor):
+    def submit(self, function, *args, **kwargs):
+        raise RuntimeError("queue unreachable")
+
+
+@pytest.mark.parametrize("executor, message", [(_FailsToStart, "no scheduler"), (_RefusesTheJob, "queue unreachable")])
+def test_a_failed_submission_leaves_no_marker_so_the_next_call_submits(tmp_path, executor, message):
+    cache = str(tmp_path / "df.pkl")
+    with pytest.raises(RuntimeError, match=message):
+        compute_phase_diagram([], [300.0], cache, executor_spec=ExecutorSpec(executor))
+    assert not os.path.exists(cache + SUBMITTED_SUFFIX)
