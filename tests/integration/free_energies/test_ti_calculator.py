@@ -240,7 +240,8 @@ class TestCompositionScalingRealCalphy:
 class TestCompositionScalingSubmittedToExecutor:
     """mode="composition_scaling" with the whole calc_free_energy_with_calphy call
     submitted to an executorlib executor, as the workflows do it: calphy starts its
-    own LAMMPS session inside the job, and the result comes back through the future."""
+    own LAMMPS session inside the job (execution_mode="library", as in the notebooks),
+    and the result comes back through the future."""
 
     def test_runs_to_completion_with_sane_free_energy(
         self, al_mg_eam_potential_df, tmp_path
