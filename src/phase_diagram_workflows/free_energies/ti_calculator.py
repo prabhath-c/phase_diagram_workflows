@@ -60,6 +60,7 @@ def _run_calphy(input_class: Calculation, lmp: Optional[Any] = None) -> None:
     ValueError
         If reference_phase is not 'solid' or 'liquid'
         If mode is not 'fe' (free energy), 'ts' (temperature scaling), or 'composition_scaling'
+        If lmp is given with mode 'composition_scaling'
     RuntimeError
         If calphy execution fails
     """
@@ -84,9 +85,11 @@ def _run_calphy(input_class: Calculation, lmp: Optional[Any] = None) -> None:
             # dispatcher routes mode "alchemy" the same way, which is not supported here.
             if input_class.mode == "composition_scaling":
                 if lmp is not None:
-                    job = Alchemy(calculation=input_class, simfolder=working_directory, lmp=lmp)
-                else:
-                    job = Alchemy(calculation=input_class, simfolder=working_directory)
+                    raise ValueError(
+                        "lmp is not supported for mode 'composition_scaling': calphy >= 2.0 starts its own LAMMPS "
+                        "session. Submit calc_free_energy_with_calphy itself to the executor instead."
+                    )
+                job = Alchemy(calculation=input_class, simfolder=working_directory)
             elif input_class.reference_phase == "solid":
                 if lmp is not None:
                     job = Solid(calculation=input_class, simfolder=working_directory, lmp=lmp)

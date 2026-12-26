@@ -366,24 +366,19 @@ class TestRunCalphyDispatch:
             mock_alchemy.assert_called_once_with(calculation=input_class, simfolder=tmpdir)
             mock_liquid.assert_not_called()
 
-    @patch('calphy.routines.routine_composition_scaling')
     @patch('calphy.Alchemy')
-    def test_composition_scaling_passes_lmp_through_to_alchemy(
-        self, mock_alchemy, mock_routine_cs
-    ):
+    def test_composition_scaling_refuses_an_external_lmp(self, mock_alchemy):
+        """calphy >= 2.0 does not take an lmp; say so instead of ignoring it."""
         from phase_diagram_workflows.free_energies.ti_calculator import _run_calphy
 
         with tempfile.TemporaryDirectory() as tmpdir:
             lattice_path = os.path.join(tmpdir, 'input_structure.data')
             input_class = self._make_input_class('composition_scaling', 'solid', lattice_path)
-            sentinel_lmp = Mock(name='lmp')
-            mock_alchemy.return_value = Mock()
 
-            _run_calphy(input_class=input_class, lmp=sentinel_lmp)
+            with pytest.raises(ValueError, match="lmp is not supported"):
+                _run_calphy(input_class=input_class, lmp=Mock(name='lmp'))
 
-            mock_alchemy.assert_called_once_with(
-                calculation=input_class, simfolder=tmpdir, lmp=sentinel_lmp
-            )
+            mock_alchemy.assert_not_called()
 
     @patch('calphy.Alchemy')
     def test_composition_scaling_rejects_an_invalid_reference_phase(self, mock_alchemy):
