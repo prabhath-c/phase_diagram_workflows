@@ -11,3 +11,8 @@ executorlib_cache*/
 
 # results written by the notebooks in notebooks/ts_convergence/
 notebooks/ts_convergence/results/
+
+# documentation build (docs/notebooks is a copy of notebooks/, made by docs/conf.py)
+docs/_build/
+docs/generated/
+docs/notebooks/

@@ -6,6 +6,7 @@
 [![License](https://img.shields.io/badge/license-BSD%203--Clause-blue)](LICENSE)
 [![Calphy](https://img.shields.io/badge/built_with-calphy-orange)](https://github.com/ICAMS/calphy)
 
+[![Documentation](https://readthedocs.org/projects/phase-diagram-workflows/badge/?version=latest)](https://phase-diagram-workflows.readthedocs.io)
 [![Tests](https://github.com/prabhath-c/phase_diagram_workflows/actions/workflows/tests.yml/badge.svg)](https://github.com/prabhath-c/phase_diagram_workflows/actions/workflows/tests.yml)
 [![codecov](https://codecov.io/gh/prabhath-c/phase_diagram_workflows/graph/badge.svg?token=W47QH377QH)](https://codecov.io/gh/prabhath-c/phase_diagram_workflows)
 
@@ -38,6 +39,12 @@ pip install -e ".[executor,atomistics,materials_project,plotting,point_defects]"
 ```
 
 The names in brackets are the optional extras listed below; leave out what you do not need.
+
+## 📖 **Documentation**
+
+[phase-diagram-workflows.readthedocs.io](https://phase-diagram-workflows.readthedocs.io): installation, a first calculation, a guide for each workflow, the example notebooks and the API reference.
+
+To build it yourself: `pip install -r docs/requirements.txt`, then `sphinx-build -W docs docs/_build/html`, and open `docs/_build/html/index.html`.
 
 ## 🛠️ **Dependencies**
 
@@ -82,6 +89,7 @@ phase_diagram_workflows/
 │       │   └── point_defect_phase_diagram.py  # Phase diagram with point defects (landau)
 │       ├── workflows/            # Placeholder for multi-step pipelines (empty so far)
 │       └── utils/                # Executor recipe, nested batch execution, paths
+├── docs/                         # Documentation (Sphinx, built by Read the Docs)
 ├── notebooks/                    # Example notebooks
 ├── tests/                        # Unit + integration tests (mirrors src/ layout)
 ├── pyproject.toml                # Project configuration

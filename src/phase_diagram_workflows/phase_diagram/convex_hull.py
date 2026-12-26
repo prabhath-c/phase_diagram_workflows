@@ -1,3 +1,5 @@
+"""Convex hull of the mixing energies of a binary system: structures from the Materials Project, energies from a potential."""
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -1052,6 +1054,7 @@ def analyze_convex_hull(
         Two columns are meaningful here when `df` comes from
         `fetch_structures_and_energies` (both present for free, no second
         API call -- `fields=None` there already fetches everything):
+
         - `"formation_energy_per_atom"` (recommended): Materials Project's
           own, already-hull-consistent formation energy -- the same value
           their website's phase diagram is built from. Verified directly
@@ -1068,6 +1071,7 @@ def analyze_convex_hull(
           pure-element endpoints -- anchoring a mixing-energy calculation
           to those can put compounds far off any sane hull. Useful mainly
           to demonstrate that problem, not as a real comparison.
+
         Whichever column is passed, its mixing energy is computed the same
         way as the primary series (anchored to its own lowest-energy
         x=0/x=1 entries) into `f"{mixing_energy_col}_dft"`, then plotted as

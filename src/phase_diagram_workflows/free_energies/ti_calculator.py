@@ -1,3 +1,5 @@
+"""Run one calphy free-energy calculation (``calc_free_energy_with_calphy``) and read the results of finished ones."""
+
 from __future__ import annotations
 
 import os
@@ -174,6 +176,7 @@ def gather_calphy_results_detailed(working_directory: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         Single-row DataFrame with columns:
+
         - calculation: folder name
         - calculation_mode: 'ts', 'fe' or 'composition_scaling'
         - reference_phase: 'solid' or 'liquid'
@@ -346,6 +349,7 @@ def calc_free_energy_with_calphy(
         DataFrame containing potential information in pyiron-compatible format
     calphy_parameters : Dict[str, Any]
         Dictionary with calphy parameters including:
+
         - mode: 'fe' (free energy), 'ts' (temperature scaling), or 'composition_scaling'
           (alchemical composition transformation with MC identity-exchange swaps;
           requires 'composition_scaling' and 'monte_carlo' blocks, see calphy.Calculation)
@@ -371,29 +375,32 @@ def calc_free_energy_with_calphy(
     -------
     Tuple[Calculation, pd.DataFrame]
         Tuple containing:
+
         - Calculation object: The calphy Calculation instance used
         - pd.DataFrame: Results DataFrame from gather_calphy_results()
 
     Examples
     --------
-    # Basic usage without executor
-    result = calc_free_energy_with_calphy(
-        input_structure=structure,
-        potential_df=potential_df,
-        calphy_parameters=params,
-        working_directory='output_dir'
-    )
+    Basic usage without executor::
 
-    # With executor: submit the whole calculation
-    with SingleNodeExecutor() as executor:
-        future = executor.submit(
-            calc_free_energy_with_calphy,
+        result = calc_free_energy_with_calphy(
             input_structure=structure,
             potential_df=potential_df,
             calphy_parameters=params,
             working_directory='output_dir'
         )
-        calculation, df = future.result()
+
+    With executor, submit the whole calculation::
+
+        with SingleNodeExecutor() as executor:
+            future = executor.submit(
+                calc_free_energy_with_calphy,
+                input_structure=structure,
+                potential_df=potential_df,
+                calphy_parameters=params,
+                working_directory='output_dir'
+            )
+            calculation, df = future.result()
 
     Raises
     ------
